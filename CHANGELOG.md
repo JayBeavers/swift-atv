@@ -9,6 +9,14 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Direct MRP and AirPlay-tunneled MRP now resolve a request waiter from a reply
+  that carries the request identifier but no message type. tvOS answers the
+  post-HID `GenericMessage` flush and the `ClientUpdatesConfig` subscription
+  this way, so remote keys over the AirPlay tunnel timed out after the Apple TV
+  had acted on them.
+
 ## [0.4.0] - 2026-04-15
 
 ### Added

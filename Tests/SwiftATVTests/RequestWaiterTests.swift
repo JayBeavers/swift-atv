@@ -80,6 +80,32 @@ struct RequestWaiterTests {
         #expect(connection._testPendingWaiterCount == 0)
     }
 
+    @Test("direct MRP waiter matches an identified reply without a type")
+    func directMRPWaiterMatchesUntypedIdentifiedReply() async throws {
+        let connection = MRPConnection(host: "127.0.0.1", port: 0)
+        let task = Task {
+            try await connection._testWaitForResponse(
+                identifier: "same-id",
+                type: .genericMessage,
+                timeout: 5
+            )
+        }
+        await waitForInstall()
+
+        connection.handleReceivedData(
+            try frame(protocolMessage(type: .unknownMessage, identifier: "other-id"))
+        )
+        await waitForInstall()
+        #expect(connection._testPendingWaiterCount == 1)
+
+        connection.handleReceivedData(
+            try frame(protocolMessage(type: .unknownMessage, identifier: "same-id"))
+        )
+        let response = try await task.value
+        #expect(response.identifier == "same-id")
+        #expect(connection._testPendingWaiterCount == 0)
+    }
+
     @Test("MRP crypto-pairing requests omit identifiers")
     func mrpCryptoPairingRequestsOmitIdentifiers() {
         let request = MRPMessages.cryptoPairing(Data([0x06, 0x01, 0x01]))
@@ -189,6 +215,37 @@ struct RequestWaiterTests {
         )
         let response = try await task.value
         #expect(response.type == .sendCommandResultMessage)
+        #expect(transport._testPendingWaiterCount == 0)
+    }
+
+    @Test("AirPlay MRP tunnel waiter matches an identified reply without a type")
+    func airPlayMRPWaiterMatchesUntypedIdentifiedReply() async throws {
+        let transport = AirPlayMRPTunnelTransport(
+            host: "127.0.0.1",
+            port: 7000,
+            credentialCandidates: [],
+            settings: ATVSettings()
+        )
+        let task = Task {
+            try await transport._testWaitForResponse(
+                identifier: "same-id",
+                type: .genericMessage,
+                timeout: 5
+            )
+        }
+        await waitForInstall()
+
+        transport._testHandleReceivedMessage(
+            protocolMessage(type: .unknownMessage, identifier: "other-id")
+        )
+        await waitForInstall()
+        #expect(transport._testPendingWaiterCount == 1)
+
+        transport._testHandleReceivedMessage(
+            protocolMessage(type: .unknownMessage, identifier: "same-id")
+        )
+        let response = try await task.value
+        #expect(response.identifier == "same-id")
         #expect(transport._testPendingWaiterCount == 0)
     }
 

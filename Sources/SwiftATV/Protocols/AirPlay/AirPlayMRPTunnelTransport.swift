@@ -471,6 +471,15 @@ internal final class AirPlayMRPTunnelTransport: @unchecked Sendable, MRPTranspor
         lock.withLock { waiters.count }
     }
 
+    /// tvOS answers some requests with the request's identifier and no type; match those by identifier alone.
+    /// Call with `lock` held.
+    private func removeUntypedReplyWaiter(for message: ProtocolMessageMessage) -> PendingAirPlayMRPWaiter? {
+        guard message.type == .unknownMessage,
+            let key = waiters.keys.first(where: { $0.identifier == message.identifier })
+        else { return nil }
+        return waiters.removeValue(forKey: key)
+    }
+
     private func handleReceivedMessage(_ message: ProtocolMessageMessage) {
         let idKey = AirPlayMRPWaiterKey(identifier: message.identifier, type: message.type)
         let typeKey = AirPlayMRPWaiterKey(identifier: nil, type: message.type)
@@ -480,7 +489,7 @@ internal final class AirPlayMRPTunnelTransport: @unchecked Sendable, MRPTranspor
             }
             let waiter =
                 if message.hasIdentifier, !message.identifier.isEmpty {
-                    waiters.removeValue(forKey: idKey)
+                    waiters.removeValue(forKey: idKey) ?? removeUntypedReplyWaiter(for: message)
                 } else {
                     waiters.removeValue(forKey: typeKey)
                 }

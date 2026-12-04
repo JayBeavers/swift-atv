@@ -535,6 +535,15 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
         }
     }
 
+    /// tvOS answers some requests with the request's identifier and no type; match those by identifier alone.
+    /// Call with `lock` held.
+    private func removeUntypedReplyWaiter(for message: ProtocolMessageMessage) -> PendingMRPWaiter? {
+        guard message.type == .unknownMessage,
+            let key = waiters.keys.first(where: { $0.identifier == message.identifier })
+        else { return nil }
+        return waiters.removeValue(forKey: key)
+    }
+
     private func installWaiter(key: MRPWaiterKey, waiter: PendingMRPWaiter) -> WaiterInstallResult {
         lock.withLock {
             if isClosed { return .closed }
@@ -668,7 +677,7 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
             let typeKey = MRPWaiterKey(identifier: nil, type: message.type)
             let waiter =
                 if message.hasIdentifier, !message.identifier.isEmpty {
-                    waiters.removeValue(forKey: idKey)
+                    waiters.removeValue(forKey: idKey) ?? removeUntypedReplyWaiter(for: message)
                 } else {
                     waiters.removeValue(forKey: typeKey)
                 }
