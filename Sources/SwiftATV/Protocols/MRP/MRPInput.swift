@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Message construction
 
 extension MRPMessages {
-    /// Siri button HID usage. Unverified guess: consumer page "Voice Command" (0x0C/0xCF).
+    /// Siri button HID usage: consumer page "Voice Command" (0x0C/0xCF), verified on tvOS 27.
     static let siriUsagePage: UInt16 = 0x0C
     static let siriUsage: UInt16 = 0xCF
 

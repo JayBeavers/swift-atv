@@ -99,6 +99,9 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- `siri` brings up Siri: button presses go to MRP first. tvOS 27 acknowledges
+  Companion's `_hidC` Siri command but does nothing with it, so presses relayed
+  to Companion first were lost.
 - `play_url` plays video on tvOS 18 and later. AirPlay 2 receivers now get the
   URL through a remote-control stream (`insertPlayQueueItem`), with playback
   state pushed on the event channel. tvOS accepted the old `/play` but only

@@ -21,7 +21,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 - **Audio Control** -- Adjust volume when protocol state confirms volume control, and manage output devices over direct or AirPlay-tunneled MRP
 - **Touch/Gesture Input** -- Send swipe, tap, and click gestures when Companion touch setup is available
 - **Virtual Keyboard Input** -- Read, clear, append, and replace text in focused Apple TV text fields over Companion; clear, append, and replace over direct or AirPlay-tunneled MRP
-- **Siri** -- Press or hold the Siri button over Companion or MRP, and stream caller-supplied audio into a Siri voice-input session over MRP (wire details unverified on a device)
+- **Siri** -- Press or hold the Siri button over MRP (Companion as a fallback), and stream caller-supplied audio into a Siri voice-input session over MRP (wire details unverified on a device)
 - **Virtual Game Controllers** -- Register a micro or extended gamepad over MRP and send button, axis, and digitizer state (message layouts unverified on a device)
 - **Encrypted Communication** -- ChaCha20-Poly1305 over Companion, MRP, and AirPlay 2 HAP-encrypted links
 - **Local Client Identity** -- Configure the controller/app identity sent during pairing and protocol setup with `ATVSettings.clientIdentity`, including the stable Companion Rapport identifier

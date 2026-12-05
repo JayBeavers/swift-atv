@@ -90,8 +90,8 @@ struct RelayingKeyboard: KeyboardController {
     }
 }
 
-/// Siri relaying: button presses prefer Companion's documented `_hidC` command,
-/// voice input goes to the first protocol that supports it.
+/// Siri relaying: button presses put Companion last, since tvOS acknowledges its `_hidC`
+/// Siri command but ignores it; voice input goes to the first protocol that supports it.
 struct RelayingSiri: SiriController {
     let relayer: Relayer<SiriController>
 
@@ -114,7 +114,7 @@ struct RelayingSiri: SiriController {
 
     private var buttonOrder: [SiriController] {
         let protocols = relayer.registeredProtocols
-        let preferred = protocols.filter { $0 == .companion } + protocols.filter { $0 != .companion }
+        let preferred = protocols.filter { $0 != .companion } + protocols.filter { $0 == .companion }
         return preferred.compactMap { relayer.get(for: $0) }
     }
 

@@ -367,20 +367,29 @@ struct CompanionSiriAndRelayingTests {
         #expect(Capability.siri(.voiceInput).identifier == "siri.voiceInput")
     }
 
-    @Test func siriButtonPrefersCompanionAndVoiceFallsThrough() async throws {
-        let relayer = Relayer<SiriController>()
+    @Test func siriButtonPutsCompanionLastAndVoiceFallsThrough() async throws {
+        let relayer = Relayer<SiriController>(priorities: [.companion, .mrp])
         let mrp = FakeSiri(name: "mrp", supportsVoice: true)
         let companion = FakeSiri(name: "companion", supportsVoice: false)
-        relayer.register(mrp, for: .mrp)
         relayer.register(companion, for: .companion)
+        relayer.register(mrp, for: .mrp)
         let siri = RelayingSiri(relayer: relayer)
 
         try await siri.siri(action: .singleTap)
-        #expect(companion.calls == ["siri"])
-        #expect(mrp.calls.isEmpty)
+        #expect(mrp.calls == ["siri"])
+        #expect(companion.calls.isEmpty)
 
         _ = try await siri.startVoiceInput()
-        #expect(mrp.calls == ["voice"])
+        #expect(mrp.calls == ["siri", "voice"])
+    }
+
+    @Test func siriButtonFallsBackToCompanionAlone() async throws {
+        let relayer = Relayer<SiriController>()
+        let companion = FakeSiri(name: "companion", supportsVoice: false)
+        relayer.register(companion, for: .companion)
+
+        try await RelayingSiri(relayer: relayer).siri(action: .singleTap)
+        #expect(companion.calls == ["siri"])
     }
 
     @Test func keyboardPrefersFocusedProtocol() async throws {
