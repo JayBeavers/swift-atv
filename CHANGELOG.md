@@ -64,6 +64,16 @@ Pre-1.0: minor version bumps may contain breaking changes.
   default protocol order.
 - `Capability.stream(.playURL)` and `.stream(.streamFile)` report availability
   from discovered AirPlay features and the RAOP service.
+- `swift-atv` command-line tool, modelled on pyatv's `atvremote` and
+  `atvscript`: `scan` with diagnostics, interactive `pair`, chained `remote`
+  buttons, playback setters, `playing`, `artwork_save`, media commands, power,
+  volume and output devices, apps, accounts, keyboard text, `push_updates`,
+  `device_info`, and `features`. `--json` prints one `atvscript`-style object
+  per result. Credentials are kept in an `ATVSettingsVault` at
+  `~/.swift-atv/settings.json` (mode 0600), or in the macOS Keychain with
+  `--keychain`. Commands live one group per file in `Sources/SwiftATVCLI/Commands`.
+- Dependency on `apple/swift-argument-parser` for the command-line tool only;
+  the `SwiftATV` library product does not link it.
 
 ### Changed
 

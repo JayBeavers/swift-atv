@@ -338,6 +338,17 @@ if atv.capabilities.isAvailable(.stream(.streamFile)) {
 Include ``ATVProtocol/raop`` in ``ConnectOptions/protocols`` to connect to an
 audio-only receiver and control its volume.
 
+## Try it from the command line
+
+The `swift-atv` tool in this package follows the same scan, pair, and connect
+flow, and is a quick way to check a device before writing code:
+
+```bash
+swift run swift-atv scan
+swift run swift-atv pair --name "Living Room" --protocol companion
+swift run swift-atv playing --name "Living Room"
+```
+
 ## Next steps
 
 - Browse the individual interfaces under **Device control** on the main page.

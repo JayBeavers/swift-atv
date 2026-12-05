@@ -7,7 +7,8 @@ SwiftATV is a Swift port of [pyatv](https://github.com/postlund/pyatv), a Python
 ## Build & Test
 
 ```bash
-swift build          # Build the library
+swift build          # Build the library and the swift-atv tool
+swift run swift-atv --help   # Command-line tool (scan/pair/connect reach the LAN)
 swift test           # Run all tests (XCTest + Swift Testing)
 swift package clean  # Clean build artifacts
 
@@ -64,6 +65,13 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
   - `Protocols/Companion/` -- Companion protocol (TCP framing, OPACK messages, HID commands, SRP pair-setup, pair-verify, apps, event-driven capability/state store, selected media commands, best-effort touch, Siri button, power, audio volume, RTI text entry, connection-lost propagation; output-device mutation is intentionally handled by MRP/AirPlay-tunneled MRP)
   - `Protocols/MRP/` -- MRP implementation (checked-in SwiftProtobuf-generated pyatv messages in `Generated/`, source `.proto` files in `Protobuf/`, transport abstraction, direct TCP framing, pair-setup/pair-verify, interfaces, broad media commands, active playback refresh, player-state actor, output-device state and mutation, keyboard focus/text entry, Siri button and voice input, virtual game controllers (SwiftATV-defined `GameController*` protobufs), optional setup diagnostics, connection-lost propagation)
   - `SwiftATV.docc/` -- DocC catalog (landing page + Getting Started)
+- `Sources/SwiftATVCLI/` -- `swift-atv` command implementation (pyatv `atvremote`/`atvscript` counterpart), using only SwiftATV's public API
+  - `SwiftATVCommand.swift` -- Root command; `groups` lists one `CommandGroup` per file in `Commands/`. Add a command group by adding a file there and appending it to `groups`.
+  - `GlobalOptions.swift` -- Shared device-selection/credential/output options, `DeviceSelector`, and the `DeviceCommand` protocol (scan, load stored settings, connect, run, close, report errors)
+  - `SettingsStore.swift` -- `ATVSettingsVault` persistence: `~/.swift-atv/settings.json` written 0600 via temp file + rename, or a macOS Keychain generic-password item (`--keychain`)
+  - `Output.swift` / `Formatting.swift` -- Insertion-ordered `JSONValue`, the `atvscript`-style `Reporter` envelope (`result`, `datetime`, fields), and snake_case renderings of SwiftATV values
+  - `Commands/` -- Discovery (scan/pair), Remote, Metadata, MediaCommand, Power, Audio, App (apps + accounts), Keyboard, Push, Device
+- `Sources/SwiftATVTool/` -- `swift-atv` executable entry point (`@main extension SwiftATVCommand`)
 - `Tests/SwiftATVTests/` -- Test suite (XCTest ported from pyatv + Swift Testing for new features)
 
 ### Protocol Implementation Status
@@ -94,6 +102,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 - `apple/swift-crypto` -- Linux-only fallback for CryptoKit-compatible primitives
 - `apple/swift-protobuf` -- Runtime serialization for checked-in MRP protobuf Swift sources. `SwiftProtobufPlugin` is not used by consumers.
 - `attaswift/BigInt` -- 3072-bit modular exponentiation for SRP-6a pair-setup
+- `apple/swift-argument-parser` -- `swift-atv` command-line parsing; linked by `SwiftATVCLI` only, never by the `SwiftATV` library product
 
 ## Docs stay in sync with the code (required)
 
@@ -218,3 +227,14 @@ frameworks coexist in the same target. Current Swift Testing suites:
   framing, ANNOUNCE SDP, DMAP, RTSP digest, AirPlay 2 audio encryption, `/play`
   bodies and retries, WAV parsing, local file server, and stream facade wiring.
 - `TestHelpers.swift` -- shared `Data(hex:)` / `.hex` helpers.
+
+`Tests/SwiftATVCLITests/` (Swift Testing) covers the `swift-atv` tool without a
+device:
+- `ArgumentParsingTests.swift` -- every command group parses, kebab aliases,
+  option validation, connect order, credential overrides, unique command names,
+  and remote-button dispatch against a recording `RemoteControl`.
+- `OutputFormattingTests.swift` -- ordered JSON rendering and escaping, the
+  `atvscript` envelope and error codes, `playing`/scan/capability shapes, and
+  push-update lines.
+- `SettingsStoreTests.swift` -- 0600 file vault round-trip and permission
+  tightening, corrupt-file errors, and device selection.

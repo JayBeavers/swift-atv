@@ -29,12 +29,14 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 - **Broad Media Commands** -- Query and send supported MediaRemote commands through `mediaCommands`
 - **Typed throws** -- Every public method is `async throws(ATVError)` so you get exhaustive error matching, including structured timeout context
 - **Streaming** -- Play URLs and local files over AirPlay, and stream audio files or raw PCM over RAOP (PCM or ALAC, AirPlay 1 or 2) with metadata, artwork, progress and volume
+- **Command-Line Tool** -- `swift-atv`, modelled on pyatv's `atvremote` and `atvscript`: scan, pair, remote control, metadata, power, audio, apps, accounts, keyboard, and push updates, with `atvscript`-style JSON output and a file or Keychain credential vault
 - **Multi-Protocol** -- Unified facade across direct MRP, AirPlay-tunneled MRP, and Companion, including Companion-derived AirPlay tunnel attempts for Apple TV discoveries with only Companion advertised
 
 ## Requirements
 
 - Swift 6.3+
 - macOS 13+ / iOS 16+ / tvOS 16+
+- The `swift-atv` command-line tool discovers devices with Apple's Network framework, so it runs on macOS; it builds on Linux but cannot scan there
 
 ## Installation
 
@@ -313,6 +315,58 @@ if playInfo.state == .available {
 }
 ```
 
+## Command-Line Tool
+
+The package ships a `swift-atv` executable built on the library's public API,
+modelled on pyatv's `atvremote` and `atvscript`. Commands keep pyatv's
+snake_case names and also accept kebab-case (`play_pause` or `play-pause`).
+
+```bash
+swift build -c release --product swift-atv
+cp "$(swift build -c release --show-bin-path)/swift-atv" /usr/local/bin/
+
+swift-atv scan                                  # all devices, plus scan diagnostics
+swift-atv pair --name "Living Room" --protocol companion
+swift-atv pair --name "Living Room" --protocol airplay
+swift-atv remote --name "Living Room" up up select
+swift-atv remote --id 6D797FD3-3538-427E-A47B-A32FC6CF3A69 home --action double
+swift-atv playing --name "Living Room" --json
+swift-atv push_updates --name "Living Room" --json
+```
+
+| Group | Commands |
+|-------|----------|
+| Discovery and pairing | `scan`, `pair` |
+| Remote control | `remote <button>...` (up, down, left, right, select, menu, home, home_hold, top_menu, play, play_pause, pause, stop, next, previous, volume_up, volume_down, suspend, wakeup, skip_forward, skip_backward, channel_up, channel_down, screensaver, guide, control_center), `set_position`, `set_shuffle`, `set_repeat` |
+| Metadata | `playing`, `artwork_save` |
+| Media commands | `media_commands`, `media_command <command>` |
+| Power | `power_state`, `turn_on`, `turn_off` |
+| Audio | `volume`, `set_volume`, `output_devices`, `add_output_devices`, `remove_output_devices`, `set_output_devices` |
+| Apps and accounts | `app_list`, `launch_app`, `account_list` (`accounts`), `switch_account` |
+| Keyboard | `focus_state`, `text_get`, `text_set`, `text_append`, `text_clear` |
+| Push updates | `push_updates` |
+| Device | `device_info`, `features` |
+
+Every command takes the same device and output options: `--id`/`-i`
+(repeatable or comma-separated), `--name`, `--address`, `--protocol`
+(repeatable; sets the connect order, or the protocol to pair), `--scan-timeout`,
+`--request-timeout`, `--mrp-credentials`/`--airplay-credentials`/`--companion-credentials`,
+`--airplay-password`, `--settings`, `--keychain`, and `--json`. Without a
+device filter, a command connects only when the scan finds exactly one device.
+
+`pair` stores credentials in an `ATVSettingsVault` at
+`~/.swift-atv/settings.json`, written with mode 0600 in a 0700 directory, and
+later commands read them from there. `--settings <file>` picks another file;
+on macOS `--keychain` keeps the vault in a login-Keychain item instead.
+
+`--json` prints one object per result, in `atvscript`'s format: `result`
+(`success` or `failure`), an ISO 8601 `datetime`, then the command's fields.
+Failures add `exception` and, where `atvscript` defines one, `error`
+(`device_not_found` or `unsupported_command`). `push_updates` prints the power
+state first, then one line per update until ENTER is pressed, and exits
+non-zero with `"connection": "closed"` or `"lost"` if the connection drops.
+Argument errors are reported by the parser as text, not JSON.
+
 ## Architecture
 
 SwiftATV uses a **multi-protocol facade** architecture, routing each command to the highest-priority protocol that supports it:
@@ -435,7 +489,23 @@ Sources/SwiftATV/
         ├── MRPInput.swift       # Keyboard, Siri/voice input, game controllers
         ├── MRPPairing.swift     # MRP HAP pair-setup flow
         └── MRPService.swift     # MRP lifecycle and facade registration
+
+Sources/SwiftATVCLI/             # swift-atv commands, built on the public API only
+├── SwiftATVCommand.swift        # Root command and the list of command groups
+├── GlobalOptions.swift          # Device selection, connect options, DeviceCommand
+├── SettingsStore.swift          # File (0600) and macOS Keychain settings vaults
+├── Output.swift                 # Ordered JSON values and the atvscript-style reporter
+├── Formatting.swift             # JSON/text renderings of SwiftATV values
+├── CLIError.swift               # Tool errors and atvscript error codes
+└── Commands/                    # One file per command group
+
+Sources/SwiftATVTool/            # swift-atv executable entry point
 ```
+
+To add a command group, add a file under `Sources/SwiftATVCLI/Commands/`
+declaring a `CommandGroup` and append it to `SwiftATVCommand.groups`.
+Commands that need a connected device conform to `DeviceCommand`, which
+handles scanning, stored credentials, connecting, closing, and error reporting.
 
 ## Testing
 
@@ -487,6 +557,11 @@ retransmit packets, NTP conversion, PCM and ALAC framing, ANNOUNCE SDP, DMAP
 metadata, RTSP requests and digest auth, AirPlay 2 audio packet encryption,
 `/play` bodies and status handling, `/playback-info` parsing, WAV parsing, and
 the local file server with byte ranges.
+
+**`swift-atv` tool** (Swift Testing, `SwiftATVCLITests`) — argument parsing
+for every command group, option validation, connect order and credential
+overrides, remote-button dispatch, `atvscript`-style JSON rendering and error
+codes, push-update lines, device selection, and the 0600 settings file.
 
 CI runs the full suite on `macos-26` (Swift 6.3) and `swift:6.3-jammy`
 on `ubuntu-24.04`, plus a Swift 6.3 `swift format lint --strict` job on

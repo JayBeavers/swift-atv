@@ -58,6 +58,10 @@ Sleep Proxy with a Wake-on-LAN fallback.
 
 SwiftATV requires Swift 6.3 or newer.
 
+The package also builds `swift-atv`, a command-line tool on this public API
+modelled on pyatv's `atvremote` and `atvscript`, with `atvscript`-style JSON
+output. The project README lists its commands.
+
 All public methods are typed-throws (`async throws(ATVError)`), so you can
 catch `ATVError` exhaustively without worrying about stray NIO or CryptoKit
 errors leaking through.
