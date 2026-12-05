@@ -623,9 +623,9 @@ actor MRPProtocolHandler: MRPConnectionDelegate, MRPProtocolHandling {
     }
 
     func sendCommand(_ command: Command, options: CommandOptions? = nil) async throws(ATVError) {
-        let path = await playerState.activePlayerPath
+        // No player path, as pyatv: tvOS 27 never answers a command addressed to a player.
         let response = try await connection.sendAndReceive(
-            MRPMessages.command(command, options: options, playerPath: path),
+            MRPMessages.command(command, options: options),
             responseType: .sendCommandResultMessage,
             timeout: runtimeRequestTimeout
         )

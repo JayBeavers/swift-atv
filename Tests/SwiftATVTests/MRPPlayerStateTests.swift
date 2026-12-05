@@ -500,6 +500,31 @@ final class MRPPlayerStateTests: XCTestCase {
         XCTAssertFalse(command.hasOptions)
     }
 
+    /// tvOS 27 never answers a command addressed to a player, so none is named, as in pyatv.
+    func testCommandsNameNoPlayerWhenOneIsActive() async throws {
+        let transport = RecordingMRPTransport()
+        let playerState = MRPPlayerState()
+        await playerState.process(
+            Self.setStateMessage(title: "Song", artist: "Artist", album: "Album", commands: SupportedCommands())
+        )
+        let activePath = await playerState.activePlayerPath
+        XCTAssertNotNil(activePath)
+        let handler = MRPProtocolHandler(
+            connection: transport,
+            playerState: playerState,
+            stateStore: MRPStateStore(),
+            authenticationMode: .alreadySecure,
+            heartbeatMode: .disabled,
+            runtimeRequestTimeout: 0.1
+        )
+
+        try? await MRPRemoteControl(protocol: handler).play()
+
+        let command = try XCTUnwrap(transport.sentMessages.last?.sendCommandMessage)
+        XCTAssertEqual(command.command, .play)
+        XCTAssertFalse(command.hasPlayerPath)
+    }
+
     func testRemoteSkipOmitsOptionsWhenSanitizingRemovesInterval() async throws {
         let transport = RecordingMRPTransport()
         let handler = Self.mrpProtocolHandler(transport: transport)
