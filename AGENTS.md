@@ -60,6 +60,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
     - `SRP.swift` -- SRP-6a client matching pyatv's srptools conventions
     - `HAPPairing.swift` -- Stepwise `HAPPairSetupHandler` + `HAPPairVerifyHandler`
   - `Protocols/AirPlay/` -- AirPlay 2 support (HAP pair-setup, pair-verify over `/pair-verify`, encrypted control/event/data channels, RTSP SETUP/RECORD, DataStream MRP tunnel, feedback keepalive)
+  - `Protocols/RAOP/` -- RAOP audio streaming (RTSP session with digest auth, ANNOUNCE/SETUP/RECORD, AirPlay 1 and AirPlay 2 stream setup with ChaCha20 audio, timing server, control client with retransmits, PCM and uncompressed ALAC framing, DMAP/artwork/progress metadata, volume). `Core/DeviceStream.swift` puts it and AirPlay `playURL` behind the facade's `StreamController`; `Support/LocalFileServer.swift` serves local files to `playURL`
   - `Protocols/Companion/` -- Companion protocol (TCP framing, OPACK messages, HID commands, SRP pair-setup, pair-verify, apps, event-driven capability/state store, selected media commands, best-effort touch, Siri button, power, audio volume, RTI text entry, connection-lost propagation; output-device mutation is intentionally handled by MRP/AirPlay-tunneled MRP)
   - `Protocols/MRP/` -- MRP implementation (checked-in SwiftProtobuf-generated pyatv messages in `Generated/`, source `.proto` files in `Protobuf/`, transport abstraction, direct TCP framing, pair-setup/pair-verify, interfaces, broad media commands, active playback refresh, player-state actor, output-device state and mutation, keyboard focus/text entry, Siri button and voice input, virtual game controllers (SwiftATV-defined `GameController*` protobufs), optional setup diagnostics, connection-lost propagation)
   - `SwiftATV.docc/` -- DocC catalog (landing page + Getting Started)
@@ -71,7 +72,8 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 |----------|--------|-------|
 | Companion | Implemented | Timeout-bounded connection/setup, pair-setup (SRP-6a), pair-verify, NoOp keepalive, remote, apps, users, selected media commands, event-backed power/audio/media-control/keyboard state, best-effort touch with setup diagnostics, Siri button, connection-lost events, Bonjour identifiers/metadata. Output-device mutation is intentionally MRP/AirPlay-tunneled MRP only |
 | MRP | Implemented | Timeout-bounded direct TCP/protobuf connection plus AirPlay 2 DataStream tunnel transport, pair-setup, pair-verify for direct MRP, remote, broad MediaRemote command query/send, actively refreshed metadata, push, power, audio, output-device state/mutation, keyboard focus/text entry, Siri button and voice input, virtual game controllers (voice input and game controllers unverified on a device), optional setup diagnostics, connection-lost events |
-| AirPlay | Implemented | AirPlay 2 HAP pair-setup, pair-verify, encrypted control/event/data channels, timeout-bounded HTTP/RTSP setup, and MRP tunneling including output-device mutation |
+| AirPlay | Implemented | AirPlay 2 HAP pair-setup, pair-verify, encrypted control/event/data channels, timeout-bounded HTTP/RTSP setup, MRP tunneling including output-device mutation, and `playURL` over AirPlay 1/2 |
+| RAOP | Streaming | `_raop._tcp` discovery, file and PCM audio streaming (PCM or uncompressed ALAC, AirPlay 1 or 2), metadata, volume. No remote control, metadata or push updates; not in the default connect order |
 
 ## Code Conventions
 
@@ -211,4 +213,8 @@ frameworks coexist in the same target. Current Swift Testing suites:
   game-controller message construction and capability gating, Companion Siri
   `_hidC` payloads, Siri/game-controller capability identifiers, and
   keyboard/Siri relaying order.
+- `StreamingTests.swift` -- RAOP parsers and FIFO (pyatv `test_parsers.py`,
+  `test_fifo.py`), RTP/sync/timing/retransmit packets, NTP conversion, PCM/ALAC
+  framing, ANNOUNCE SDP, DMAP, RTSP digest, AirPlay 2 audio encryption, `/play`
+  bodies and retries, WAV parsing, local file server, and stream facade wiring.
 - `TestHelpers.swift` -- shared `Data(hex:)` / `.hex` helpers.

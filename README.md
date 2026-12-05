@@ -28,6 +28,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 - **State-backed Capabilities** -- Typed capability availability reflects protocol state and diagnostics instead of assuming every connected interface is ready
 - **Broad Media Commands** -- Query and send supported MediaRemote commands through `mediaCommands`
 - **Typed throws** -- Every public method is `async throws(ATVError)` so you get exhaustive error matching, including structured timeout context
+- **Streaming** -- Play URLs and local files over AirPlay, and stream audio files or raw PCM over RAOP (PCM or ALAC, AirPlay 1 or 2) with metadata, artwork, progress and volume
 - **Multi-Protocol** -- Unified facade across direct MRP, AirPlay-tunneled MRP, and Companion, including Companion-derived AirPlay tunnel attempts for Apple TV discoveries with only Companion advertised
 
 ## Requirements
@@ -359,7 +360,8 @@ event. A primary or last-active protocol close still emits `connectionLost`.
 |----------|---------|--------|
 | **MRP** | Media Remote Protocol: direct protobuf TCP connection with timeout-bounded setup/runtime requests, pair-setup/pair-verify, remote control, metadata, push updates, power, audio, output-device mutation, keyboard focus and text entry, Siri button and voice input, virtual game controllers | Implemented; Siri voice input and game controllers unverified on a device |
 | **Companion** | Modern control, apps, keyboard text input/focus, best-effort touch, Siri button, NoOp keepalive, timeout-bounded setup/runtime requests, full pair-setup (SRP-6a), and pair-verify | Implemented, except output-device mutation |
-| **AirPlay** | AirPlay 2 HAP pairing and MRP remote-control tunnel, including timeout-bounded HTTP/RTSP setup and MRP output-device mutation | Tunnel implemented |
+| **AirPlay** | AirPlay 2 HAP pairing and MRP remote-control tunnel, including timeout-bounded HTTP/RTSP setup and MRP output-device mutation; `playURL` for URLs and local files | Tunnel and play URL implemented |
+| **RAOP** | Audio streaming over RTSP/RTP: PCM or uncompressed ALAC, AirPlay 1 or AirPlay 2 encrypted audio, timing/control UDP, metadata, artwork, progress and volume | Streaming and volume implemented; no remote control or push updates |
 
 ## Project Structure
 
@@ -380,11 +382,13 @@ Sources/SwiftATV/
 │   ├── OPACK.swift             # OPACK binary serialization codec
 │   ├── TLV8.swift              # TLV8 encoding for HAP auth
 │   ├── ChaCha20Cipher.swift    # ChaCha20-Poly1305 encryption
-│   └── HAPSession.swift        # AirPlay 2 HAP transport encryption
+│   ├── HAPSession.swift        # AirPlay 2 HAP transport encryption
+│   └── LocalFileServer.swift   # Temporary HTTP server for playURL of local files
 ├── Core/
 │   ├── Relayer.swift           # Priority-based protocol routing, using facade protocol order
 │   ├── Facade.swift            # FacadeAppleTV unified implementation
 │   ├── InputRelaying.swift     # Keyboard and Siri relaying across protocols
+│   ├── DeviceStream.swift      # StreamController and RAOP volume behind the facade
 │   ├── MessageDispatcher.swift # Generic actor-based pub-sub
 │   ├── Scanner.swift           # Bonjour/mDNS discovery, TXT resolution, sleep-proxy discovery
 │   ├── PresenceWatcher.swift   # Continuous browse, debounced presence events
@@ -401,6 +405,8 @@ Sources/SwiftATV/
     │   ├── AirPlayChannels.swift
     │   ├── AirPlayMRPTunnelTransport.swift
     │   ├── AirPlayPairing.swift
+    │   ├── AirPlayPlayer.swift   # /play and /playback-info polling
+    │   ├── AirPlayStreamAuth.swift # HAP/transient verify for streaming
     │   └── AirPlaySupport.swift
     ├── Companion/              # Full Companion protocol implementation
     │   ├── CompanionConnection.swift
@@ -410,6 +416,15 @@ Sources/SwiftATV/
     │   ├── CompanionInterfaces.swift
     │   ├── CompanionSiri.swift        # Siri button over _hidC
     │   └── CompanionService.swift
+    ├── RAOP/                   # RAOP audio streaming
+    │   ├── RTSPSession.swift     # RTSP/HTTP requests and digest auth
+    │   ├── RAOPStreamClient.swift # Setup, pacing loop, metadata, volume
+    │   ├── RAOPStreamProtocols.swift # AirPlay 1/2 stream setup and packet sealing
+    │   ├── RAOPUDP.swift         # Timing server and control client
+    │   ├── RAOPPackets.swift     # RTP, sync, timing and retransmit packets
+    │   ├── RAOPAudioEncoding.swift # PCM/ALAC framing and ANNOUNCE SDP
+    │   ├── RAOPAudioSource.swift # PCM stream, WAV and AVFoundation sources
+    │   └── RAOPParsers.swift     # TXT parsing, volume, DMAP metadata
     └── MRP/
         ├── Protobuf/           # pyatv MRP .proto definitions, excluded from compilation
         ├── Generated/          # checked-in SwiftProtobuf output
@@ -467,7 +482,11 @@ debounce and re-resolve on TXT change with injected browse results, mDNS wake
 query bytes checked against pyatv, Wake-on-LAN magic packets, wake retry,
 address-following, timeout and cancellation with a fake transport, and input
 methods (MRP keyboard, Siri voice-input and game-controller message
-construction, capability gating, Companion Siri, and keyboard/Siri relaying).
+construction, capability gating, Companion Siri, and keyboard/Siri relaying), and streaming: RAOP TXT parsing, RTP/sync/timing/
+retransmit packets, NTP conversion, PCM and ALAC framing, ANNOUNCE SDP, DMAP
+metadata, RTSP requests and digest auth, AirPlay 2 audio packet encryption,
+`/play` bodies and status handling, `/playback-info` parsing, WAV parsing, and
+the local file server with byte ranges.
 
 CI runs the full suite on `macos-26` (Swift 6.3) and `swift:6.3-jammy`
 on `ubuntu-24.04`, plus a Swift 6.3 `swift format lint --strict` job on

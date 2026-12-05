@@ -319,6 +319,25 @@ if atv.mediaCommands.commandInfo(.play).state == .available {
 }
 ```
 
+## Stream media
+
+``AppleTVDevice/stream`` plays a URL over AirPlay or streams audio over RAOP.
+Each call returns when playback ends. Check ``Capability/stream(_:)`` first:
+
+```swift
+if atv.capabilities.isAvailable(.stream(.playURL)) {
+    try await atv.stream.playURL(URL(string: "https://example.com/movie.mp4")!)
+}
+
+if atv.capabilities.isAvailable(.stream(.streamFile)) {
+    let song = URL(fileURLWithPath: "/path/to/song.m4a")
+    try await atv.stream.streamFile(song, metadata: MediaMetadata(title: "Song"))
+}
+```
+
+Include ``ATVProtocol/raop`` in ``ConnectOptions/protocols`` to connect to an
+audio-only receiver and control its volume.
+
 ## Next steps
 
 - Browse the individual interfaces under **Device control** on the main page.

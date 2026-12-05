@@ -49,6 +49,21 @@ Pre-1.0: minor version bumps may contain breaking changes.
   `Capability.gameController` (`register`, `input`) cases. Voice input and game
   controllers report unavailable until a registration succeeds, and carry a
   diagnostic when it fails.
+- `StreamController.playURL(_:position:)` plays an HTTP(S) URL on AirPlay video
+  receivers, or a local file served over a temporary HTTP server, over AirPlay 1
+  or AirPlay 2 with HAP or transient pair-verify, and waits until playback ends.
+- RAOP audio streaming: `stream.streamFile(_:metadata:)` streams audio files
+  (any AVFoundation-readable format on Apple platforms, matching-format WAV on
+  Linux) and `stream.streamPCM(_:format:metadata:)` streams raw PCM chunks.
+  Packets are PCM or uncompressed ALAC (`RAOPSettings.audioCodec`), over AirPlay 1
+  or AirPlay 2 with ChaCha20-encrypted audio, with timing/control UDP servers,
+  retransmits, text/artwork/progress metadata and volume.
+- `ATVProtocol.raop`, `RAOPSettings`, `RAOPAudioCodec` and `PCMAudioFormat`.
+  Scans browse `_raop._tcp` and merge RAOP services with AirPlay by MAC address.
+  Connecting with `.raop` gives volume control over RAOP. `.raop` is not in the
+  default protocol order.
+- `Capability.stream(.playURL)` and `.stream(.streamFile)` report availability
+  from discovered AirPlay features and the RAOP service.
 
 ### Changed
 
@@ -57,6 +72,9 @@ Pre-1.0: minor version bumps may contain breaking changes.
   first, and falls through on `.notSupported` or `.invalidState`.
 - `AppleTVDevice` gains `siri` and `gameControllers` requirements; custom
   conformers must implement them.
+- `StreamController.playURL(_:)` is now an extension over the required
+  `playURL(_:position:)`, and `StreamController` gains `streamPCM`. Custom
+  conformers must implement both.
 
 ### Fixed
 
