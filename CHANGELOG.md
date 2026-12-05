@@ -9,6 +9,17 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `ATVClient.watch(identifiers:protocols:disappearanceDelay:)` returns an
+  `AsyncStream<PresenceEvent>` that keeps Bonjour browsing running and reports
+  `appeared`, `updated` (TXT, address, services or deep-sleep change) and
+  `disappeared` per device, plus non-fatal `diagnostic` events. Devices merge
+  by the same rules as `scan`. Each endpoint resolves once and again when its
+  TXT record changes. A device is reported gone only after all its services
+  stay gone for `disappearanceDelay` (default 10 s). Cancelling the iterating
+  task stops browsing.
+
 ### Fixed
 
 - Scan no longer treats AirPlay `gid` or `hg` as device identifiers. Grouped

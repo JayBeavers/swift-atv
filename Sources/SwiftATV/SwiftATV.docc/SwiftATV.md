@@ -93,6 +93,7 @@ await atv.close()
 - ``ATVScanResult``
 - ``ATVScanDiagnostic``
 - ``ATVScanDiagnosticKind``
+- ``PresenceEvent``
 - ``AppleTVConfiguration``
 - ``ServiceInfo``
 - ``EffectivePairingStatus``

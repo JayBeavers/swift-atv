@@ -138,5 +138,19 @@ final class ConsumerCompileTests: XCTestCase {
             _ = scanWithDiagnostics
             XCTAssertEqual(result.diagnostics.first?.kind, .browserFailed)
         }
+
+        func testWatchFunctionReferenceCompilesForConsumers() {
+            let watch:
+                (
+                    Set<String>?,
+                    Set<SwiftATV.ATVProtocol>?,
+                    TimeInterval
+                ) -> AsyncStream<SwiftATV.PresenceEvent> = ATVClient.watch
+            let device = SwiftATV.AppleTVConfiguration(address: "192.168.1.10", name: "Living Room")
+            let event = SwiftATV.PresenceEvent.updated(device, previous: device)
+
+            _ = watch
+            XCTAssertEqual(event.configuration, device)
+        }
     #endif
 }

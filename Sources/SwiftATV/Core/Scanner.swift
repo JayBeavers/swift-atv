@@ -958,7 +958,7 @@
             }
         }
 
-        private static func txtRecord(from metadata: NWBrowser.Result.Metadata) -> [String: String] {
+        internal static func txtRecord(from metadata: NWBrowser.Result.Metadata) -> [String: String] {
             var record: [String: String] = [:]
             if case .bonjour(let txt) = metadata {
                 for key in txt.dictionary.keys {
@@ -970,7 +970,7 @@
             return record
         }
 
-        private final class NetServiceBonjourResolver: NSObject, BonjourServiceResolving,
+        internal final class NetServiceBonjourResolver: NSObject, BonjourServiceResolving,
             @unchecked Sendable, NetServiceDelegate
         {
             private let endpoint: BonjourServiceEndpoint

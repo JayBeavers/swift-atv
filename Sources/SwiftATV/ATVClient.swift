@@ -229,6 +229,41 @@ public enum ATVClient {
                 protocols: protocols
             )
         }
+
+        /// Continuously browse for Apple TV devices and report presence changes.
+        ///
+        /// Emits ``PresenceEvent/appeared(_:)`` when a device is first seen,
+        /// ``PresenceEvent/updated(_:previous:)`` when its TXT records, addresses,
+        /// services or deep-sleep state change, and ``PresenceEvent/disappeared(_:)``
+        /// once all its services stay gone for `disappearanceDelay` seconds.
+        /// Devices merge by the same rules as ``scan(timeout:identifiers:protocols:)``.
+        /// Each endpoint resolves once, and again when its TXT record changes.
+        /// Browsing stops when the consuming task is cancelled.
+        ///
+        /// ```swift
+        /// for await event in ATVClient.watch() {
+        ///     if case .appeared(let device) = event {
+        ///         print("\(device.name) at \(device.address)")
+        ///     }
+        /// }
+        /// ```
+        ///
+        /// - Parameters:
+        ///   - identifiers: Optional set of device identifiers to filter by.
+        ///   - protocols: Optional set of protocols to browse for.
+        ///   - disappearanceDelay: Seconds to wait before reporting a device gone.
+        /// - Returns: A stream of presence events.
+        public static func watch(
+            identifiers: Set<String>? = nil,
+            protocols: Set<ATVProtocol>? = nil,
+            disappearanceDelay: TimeInterval = ATVScanner.defaultDisappearanceDelay
+        ) -> AsyncStream<PresenceEvent> {
+            ATVScanner.watch(
+                identifiers: identifiers,
+                protocols: protocols,
+                disappearanceDelay: disappearanceDelay
+            )
+        }
     #endif
 
     /// Connect to an Apple TV device and return protocol setup metadata.

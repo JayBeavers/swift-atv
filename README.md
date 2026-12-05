@@ -5,6 +5,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 ## Features
 
 - **Device Discovery** -- Scan the local network for Apple TV, HomePod, and AirPlay devices using Bonjour/mDNS, including live TXT resolution, Companion-only identifiers, sleep-proxy deep-sleep discovery, and optional scan diagnostics
+- **Presence Watching** -- `ATVClient.watch()` keeps Bonjour browsing running and streams debounced `appeared`, `updated` and `disappeared` events per device
 - **Pairing** -- Full HAP SRP-6a pair-setup (PIN entry) and pair-verify over Companion, direct MRP, and AirPlay 2 links, with protocol-agnostic pairing code direction metadata and pairing results
 - **Credential Persistence** -- Pairing results can be applied directly to `ATVSettings`, and `ATVSettingsVault` stores settings by any known Apple TV identifier
 - **Connect Metadata** -- `ConnectOptions` and `ConnectResult` expose protocol order, setup/runtime timeouts, primary protocol, active protocols, enriched per-protocol attempts, and setup diagnostics
@@ -118,6 +119,25 @@ for diagnostic in result.diagnostics {
     print("\(diagnostic.serviceType): \(diagnostic.message)")
 }
 ```
+
+A single scan window can miss a device that answers late. `ATVClient.watch`
+keeps browsing and reports changes instead. It merges devices by the same rules
+as `scan`, resolves each endpoint once and again when its TXT record changes,
+and reports a device gone only after all its services stay gone for
+`disappearanceDelay` seconds (default 10), since Bonjour removals flap:
+
+```swift
+for await event in ATVClient.watch() {
+    switch event {
+    case .appeared(let device): print("+ \(device.name) at \(device.address)")
+    case .updated(let device, _): print("~ \(device.name) deepSleep=\(device.deepSleep)")
+    case .disappeared(let device): print("- \(device.name)")
+    case .diagnostic(let diagnostic): print("! \(diagnostic)")
+    }
+}
+```
+
+Cancel the iterating task to stop browsing.
 
 ### Connect and Control
 
@@ -311,7 +331,7 @@ event. A primary or last-active protocol close still emits `connectionLost`.
 
 ```
 Sources/SwiftATV/
-├── ATVClient.swift              # Public API: scan(), scanWithDiagnostics(), ConnectOptions/Result, pair()
+├── ATVClient.swift              # Public API: scan(), scanWithDiagnostics(), watch(), ConnectOptions/Result, pair()
 ├── Constants.swift              # Enums (ATVProtocol, Capability, MediaRemoteCommand, etc.)
 ├── Errors.swift                 # ATVError, TimeoutContext, ConnectionAttemptError + wrap() factory
 ├── Interfaces.swift             # Swift protocols (all throws(ATVError))
@@ -330,7 +350,8 @@ Sources/SwiftATV/
 │   ├── Relayer.swift           # Priority-based protocol routing, using facade protocol order
 │   ├── Facade.swift            # FacadeAppleTV unified implementation
 │   ├── MessageDispatcher.swift # Generic actor-based pub-sub
-│   └── Scanner.swift           # Bonjour/mDNS discovery, TXT resolution, sleep-proxy discovery
+│   ├── Scanner.swift           # Bonjour/mDNS discovery, TXT resolution, sleep-proxy discovery
+│   └── PresenceWatcher.swift   # Continuous browse, debounced presence events
 ├── Auth/
 │   ├── HAPCredentials.swift    # Credential storage/serialization
 │   ├── SRPAuth.swift           # Ed25519/X25519 + HKDF primitives
@@ -401,8 +422,9 @@ M3 output against canned M2, error-TLV surfacing, state ordering),
 `Playing.description` edge cases, Companion auth envelopes, Companion encrypted
 frame AAD, Companion connection race handling, Companion RTI text-input
 binary-plist encoding/decoding, AirPlay feature/pairing parsing, HAP transport
-encryption, AirPlay DataStream MRP frame extraction, and cancellation-aware
-request waiter cleanup.
+encryption, AirPlay DataStream MRP frame extraction, cancellation-aware
+request waiter cleanup, and presence-watcher event diffing, disappearance
+debounce and re-resolve on TXT change with injected browse results.
 
 CI runs the full suite on `macos-26` (Swift 6.3) and `swift:6.3-jammy`
 on `ubuntu-24.04`, plus a Swift 6.3 `swift format lint --strict` job on

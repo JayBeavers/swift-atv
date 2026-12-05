@@ -85,6 +85,24 @@ for diagnostic in result.diagnostics {
 }
 ```
 
+To follow devices over time instead of scanning once, iterate
+``ATVClient/watch(identifiers:protocols:disappearanceDelay:)``. It keeps
+browsing, merges devices like a scan, and emits ``PresenceEvent`` values. A
+device is reported ``PresenceEvent/disappeared(_:)`` only after all its services
+stay gone for the disappearance delay:
+
+```swift
+let watcher = Task {
+    for await event in ATVClient.watch(disappearanceDelay: 10) {
+        if case .appeared(let device) = event {
+            print("Found \(device.name)")
+        }
+    }
+}
+// Later: stop browsing.
+watcher.cancel()
+```
+
 ## Pair with a device
 
 The first time your app talks to an Apple TV over Companion, direct MRP, or

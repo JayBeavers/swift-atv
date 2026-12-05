@@ -33,6 +33,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 - **Request waiters**: Direct MRP and AirPlay-tunneled MRP match waiters by request identifier alone, as pyatv does; identifierless crypto-pairing replies match by type. Messages no waiter claims go to the delegate in arrival order. Encryption and the socket write are serialized per connection so frames go out in nonce order. Direct MRP, AirPlay-tunneled MRP, AirPlay TCP, Companion request, and scanner waiters remove owned continuations on task cancellation.
 - **State-backed capabilities**: Companion and MRP capability providers report unavailable until setup, protocol events, or successful requests prove optional/stateful surfaces are usable. MRP output-device list and mutation capabilities become available after route state arrives from direct MRP or AirPlay-tunneled MRP. Companion and MRP optional setup failures are exposed with capability diagnostics when a public capability is affected. Relayed state prefers `.available` over `.unavailable` across protocols.
 - **Media commands**: `MediaCommandController` exposes broad MediaRemote command discovery and sending. Direct MRP maps `SupportedCommands` into `MediaCommandInfo`; commands requiring unmodeled queue/session/language payloads stay unsupported.
+- **Presence watching**: `ATVClient.watch` (`Core/PresenceWatcher.swift`) keeps one `NWBrowser` per service type running. `PresenceWatcher` resolves each endpoint once (again on TXT change, superseding the older resolve), and `PresenceTracker` merges the live services with `ATVScanner.mergedDevices` and diffs snapshots into `appeared`/`updated`/`disappeared`. A removed endpoint still counts until `disappearanceDelay` passes, so flapping removals are silent. Scan keeps its own fixed-window browse; both share the resolver and merge.
 - **Diagnostic discovery**: `ATVClient.scanWithDiagnostics` preserves discovered devices while exposing non-fatal Bonjour browser/resolver failures and empty TXT records. Filtered and unfiltered scans include `_sleep-proxy._udp` and mark matching configurations `deepSleep`.
 - **Structured timeouts**: `ATVError.operationTimeout` carries `TimeoutContext` with protocol, operation, request identifier, and duration.
 - **Actor-based concurrency**: `MessageDispatcher` uses Swift actors for thread-safe pub-sub messaging
@@ -41,7 +42,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 ### Module Layout
 
 - `Sources/SwiftATV/` -- Library source
-  - `ATVClient.swift` -- Public facade API: `scan`, `scanWithDiagnostics`, `ConnectOptions`/`ConnectResult`, and `pair`
+  - `ATVClient.swift` -- Public facade API: `scan`, `scanWithDiagnostics`, `watch`, `ConnectOptions`/`ConnectResult`, and `pair`
   - `Constants.swift` -- All enums (`ATVProtocol`, `Capability`, `MediaRemoteCommand`, `DeviceState`, etc.)
   - `Interfaces.swift` -- Swift protocol definitions (`RemoteControl`, `CapabilityProvider`, `MediaCommandController`, `AppleTVDevice`, etc.)
   - `Configuration.swift` -- `AppleTVConfiguration`, `ServiceInfo`, pairing status, and connectability helpers
@@ -49,7 +50,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
   - `Errors.swift` -- `ATVError`, `TimeoutContext`, and `ConnectionAttemptError` (all public API is `throws(ATVError)`)
   - `Settings.swift` -- `ATVSettings`, `ATVSettingsVault`, local `ClientIdentitySettings`, pairing-result apply helper, and protocol-specific credential settings
   - `Support/` -- Binary codecs: OPACK, TLV8, BinaryPlistArchive, ChaCha20-Poly1305, AirPlay HAP session encryption
-  - `Core/` -- Relayer, Facade, Scanner (NWBrowser plus NetService TXT resolution, filtered/unfiltered sleep-proxy discovery, identifier-first merge with any-shared-address fallback across all resolved addresses, one resolve per endpoint, and diagnostics including resolves cut off by the scan deadline), MessageDispatcher
+  - `Core/` -- Relayer, Facade, Scanner (NWBrowser plus NetService TXT resolution, filtered/unfiltered sleep-proxy discovery, identifier-first merge with any-shared-address fallback across all resolved addresses, one resolve per endpoint, PresenceWatcher continuous browse with debounced presence events, and diagnostics including resolves cut off by the scan deadline), MessageDispatcher
   - `Auth/`
     - `HAPCredentials.swift` -- Long-term key storage/serialization
     - `SRPAuth.swift` -- Ed25519/X25519/HKDF primitives
@@ -145,7 +146,8 @@ Most tests are ported from pyatv's test suite (XCTest):
 - `ScannerTests.swift` -- SwiftATV Bonjour TXT pairing requirement parsing,
   Companion identifier extraction, NetService TXT resolver path, scan timeout
   validation, diagnostics, sleep-proxy deep-sleep discovery, and
-  identifier-first scan-result merging, grouped-device separation, and
+  identifier-first scan-result merging, grouped-device separation,
+  any-shared-address merging across address families, and
   once-per-endpoint resolve bookkeeping.
 - `SwiftATVConnectTests.swift` -- connect-path validation for requested,
   malformed-credential, deterministic first-usable priority, service-credential,
@@ -168,8 +170,8 @@ Most tests are ported from pyatv's test suite (XCTest):
   coverage.
 - `ConsumerCompileTests.swift` -- consumer-style imports proving
   module-qualified types such as `SwiftATV.ATVProtocol`, typed capabilities,
-  media command options, settings vaults, enriched connect attempts, and scan
-  diagnostics compile alongside `ATVClient` facade calls.
+  media command options, settings vaults, enriched connect attempts, scan
+  diagnostics, and presence events compile alongside `ATVClient` facade calls.
 
 New work uses Swift Testing (`import Testing`, `@Test`, `@Suite`) — both
 frameworks coexist in the same target. Current Swift Testing suites:
@@ -193,4 +195,9 @@ frameworks coexist in the same target. Current Swift Testing suites:
 - `RequestWaiterTests.swift` -- Swift Testing coverage for MRP/AirPlay
   identifier waiter matching, ordered delegate delivery, heartbeat retry,
   Companion empty-frame rejection, and cancellation-aware waiter cleanup.
+- `PresenceTests.swift` -- `PresenceTracker` event diffing, disappearance
+  debounce, deep-sleep and address updates, identifier filtering; and
+  `PresenceWatcher` resolve-once, re-resolve on TXT change, superseded-resolve
+  and removal cancellation, and stop, driven by injected browse changes and a
+  manual resolver.
 - `TestHelpers.swift` -- shared `Data(hex:)` / `.hex` helpers.
