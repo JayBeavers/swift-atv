@@ -19,6 +19,14 @@ public struct VoiceInputFormat: Sendable, Hashable {
         bitsPerChannel: 16
     )
 
+    /// 16 kHz mono Opus in 20 ms packets, as the iPhone remote sends Siri audio over Companion.
+    public static let opus16kHzMono = VoiceInputFormat(
+        formatID: opusFormatID,
+        sampleRate: 16_000,
+        channelCount: 1,
+        framesPerPacket: 320
+    )
+
     /// Core Audio format ID, such as ``linearPCMFormatID``.
     public var formatID: UInt32
     public var sampleRate: Double

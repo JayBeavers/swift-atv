@@ -32,10 +32,50 @@ enum InputCommands {
         @Argument(help: "Raw PCM file, or '-' for standard input.")
         var path: String
 
+        @Option(help: "Seconds to stay connected after the audio, so Siri can answer.")
+        var answerWait: Double = 20
+
+        func validate() throws {
+            guard answerWait >= 0 else { throw ValidationError("--answer-wait must not be negative") }
+        }
+
         func run(on connection: ConnectResult, reporter: Reporter) async throws {
-            let session = try await connection.device.siri.startVoiceInput(format: .pcm16kHzMono)
             // 20 ms of 16 kHz 16-bit mono audio per chunk.
             let chunks = path == "-" ? standardInputChunks(size: 640) : try fileChunks(path, size: 640)
+            #if canImport(AudioToolbox)
+                try await sendOpus(chunks, to: connection.device.siri)
+            #else
+                try await sendPCM(chunks, to: connection.device.siri)
+            #endif
+            try await Task.sleep(nanoseconds: UInt64(answerWait * 1_000_000_000))
+            reporter.success([("command", .string("voice_input"))], text: "")
+        }
+
+        #if canImport(AudioToolbox)
+            /// Opus goes over Companion, as the iPhone remote sends it.
+            private func sendOpus(_ chunks: AsyncStream<Data>, to siri: SiriController) async throws {
+                let encoder = try OpusVoiceEncoder()
+                let session = try await siri.startVoiceInput(format: .opus16kHzMono)
+                do {
+                    for await chunk in chunks {
+                        for packet in encoder.encode(chunk) { try await send(packet, to: session) }
+                    }
+                    for packet in encoder.flush() { try await send(packet, to: session) }
+                } catch {
+                    try? await session.finish()
+                    throw error
+                }
+                try await session.finish()
+            }
+
+            private func send(_ packet: Data, to session: any VoiceInputSession) async throws {
+                let description = VoiceInputPacketDescription(startOffset: 0, dataByteSize: UInt32(packet.count))
+                try await session.send(packet, packetDescriptions: [description])
+            }
+        #endif
+
+        private func sendPCM(_ chunks: AsyncStream<Data>, to siri: SiriController) async throws {
+            let session = try await siri.startVoiceInput(format: .pcm16kHzMono)
             do {
                 for await chunk in chunks { try await session.send(chunk) }
             } catch {
@@ -43,7 +83,6 @@ enum InputCommands {
                 throw error
             }
             try await session.finish()
-            reporter.success([("command", .string("voice_input"))], text: "")
         }
     }
 

@@ -12,7 +12,7 @@ remote control, actively refreshed metadata, push updates, power, audio,
 output-device mutation, and HAP pairing; AirPlay 2 can pair with HAP and tunnel
 MRP traffic, including output-device mutation, when direct MRP is unavailable;
 Companion provides modern app, keyboard text input/focus, best-effort touch,
-Siri button, power, audio-volume, and remote-control support. ``StreamController`` plays
+Siri button and voice input, power, audio-volume, and remote-control support. ``StreamController`` plays
 URLs over AirPlay and streams audio files or PCM over RAOP. MRP also carries
 keyboard focus and text entry, Siri voice input, and virtual game controllers;
 their wire formats beyond pyatv's are unverified on a device. Connection setup is
@@ -200,6 +200,7 @@ await atv.close()
 - ``CompanionAudio``
 - ``CompanionTouch``
 - ``CompanionSiri``
+- ``CompanionVoiceInputSession``
 - ``CompanionCapabilities``
 - ``CompanionMediaCommands``
 - ``MRPService``

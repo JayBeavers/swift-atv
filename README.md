@@ -21,7 +21,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 - **Audio Control** -- Adjust volume when protocol state confirms volume control, and manage output devices over direct or AirPlay-tunneled MRP
 - **Touch/Gesture Input** -- Send swipe, tap, and click gestures when Companion touch setup is available
 - **Virtual Keyboard Input** -- Read, clear, append, and replace text in focused Apple TV text fields over Companion; clear, append, and replace over direct or AirPlay-tunneled MRP
-- **Siri** -- Press or hold the Siri button over MRP (Companion as a fallback), and stream caller-supplied audio into a Siri voice-input session over MRP (tvOS 27 opens Siri but does not hear it; see AGENTS.md)
+- **Siri** -- Press or hold the Siri button over MRP (Companion as a fallback), and ask Siri by streaming 16 kHz mono Opus over Companion, as the iPhone remote does (verified on tvOS 27), or PCM over MRP (not heard on tvOS 27)
 - **Virtual Game Controllers** -- Register a micro or extended gamepad over MRP and send button, axis, and digitizer state (message layouts unverified on a device)
 - **Encrypted Communication** -- ChaCha20-Poly1305 over Companion, MRP, and AirPlay 2 HAP-encrypted links
 - **Local Client Identity** -- Configure the controller/app identity sent during pairing and protocol setup with `ATVSettings.clientIdentity`, including the stable Companion Rapport identifier
@@ -191,11 +191,13 @@ if atv.capabilities.isAvailable(.keyboard(.textSet)) {
     try await atv.keyboard.textSet("Movie title")
 }
 
-// Siri: hold the button, or stream 16 kHz mono 16-bit PCM over MRP
+// Siri: hold the button, or ask with 20 ms Opus packets (16 kHz mono) over Companion
 try await atv.siri.siri(action: .hold)
-let voice = try await atv.siri.startVoiceInput(format: .pcm16kHzMono)
-try await voice.send(pcmChunk)
-try await voice.finish()
+let voice = try await atv.siri.startVoiceInput(format: .opus16kHzMono)
+for packet in opusPackets {
+    try await voice.send(packet, packetDescriptions: [VoiceInputPacketDescription(startOffset: 0, dataByteSize: UInt32(packet.count))])
+}
+try await voice.finish()  // keep the connection open while Siri answers
 
 // Virtual game controller over MRP
 let pad = try await atv.gameControllers.register(
@@ -352,7 +354,7 @@ swift-atv gamepad --name "Living Room" a up up
 | Device | `device_info`, `features` |
 | Streaming | `play_url <url\|path>`, `stream_file <path\|->` (`-` reads raw PCM from stdin; `--sample-rate`, `--channels`, `--bytes-per-channel`, `--title`, `--artist`, `--album`, `--artwork`) |
 | Presence | `watch`, `wake` |
-| Siri and game controllers | `siri`, `voice_input <path\|->` (16 kHz mono 16-bit PCM), `gamepad <button>...` (`--profile micro\|extended`, `--hold`) |
+| Siri and game controllers | `siri`, `voice_input <path\|->` (16 kHz mono 16-bit PCM, sent as Opus over Companion on macOS; `--answer-wait`), `gamepad <button>...` (`--profile micro\|extended`, `--hold`) |
 
 Every command takes the same device and output options: `--id`/`-i`
 (repeatable or comma-separated), `--name`, `--address`, `--protocol`
@@ -422,8 +424,8 @@ event. A primary or last-active protocol close still emits `connectionLost`.
 
 | Protocol | Purpose | Status |
 |----------|---------|--------|
-| **MRP** | Media Remote Protocol: direct protobuf TCP connection with timeout-bounded setup/runtime requests, pair-setup/pair-verify, remote control, metadata, push updates, power, audio, output-device mutation, keyboard focus and text entry, Siri button and voice input, virtual game controllers | Implemented; Siri voice input and game controllers unverified on a device |
-| **Companion** | Modern control, apps, keyboard text input/focus, best-effort touch, Siri button, NoOp keepalive, timeout-bounded setup/runtime requests, full pair-setup (SRP-6a), and pair-verify | Implemented, except output-device mutation |
+| **MRP** | Media Remote Protocol: direct protobuf TCP connection with timeout-bounded setup/runtime requests, pair-setup/pair-verify, remote control, metadata, push updates, power, audio, output-device mutation, keyboard focus and text entry, Siri button and voice input, virtual game controllers | Implemented; game controllers unverified on a device, Siri voice input not heard on tvOS 27 |
+| **Companion** | Modern control, apps, keyboard text input/focus, best-effort touch, Siri button and voice input, NoOp keepalive, timeout-bounded setup/runtime requests, full pair-setup (SRP-6a), and pair-verify | Implemented, except output-device mutation |
 | **AirPlay** | AirPlay 2 HAP pairing and MRP remote-control tunnel, including timeout-bounded HTTP/RTSP setup and MRP output-device mutation; `playURL` for URLs and local files (AirPlay 2 play queue, as tvOS 18+ requires) | Tunnel and play URL implemented |
 | **RAOP** | Audio streaming over RTSP/RTP: PCM or uncompressed ALAC, AirPlay 1 or AirPlay 2 encrypted audio, timing/control UDP, metadata, artwork, progress and volume | Streaming and volume implemented; no remote control or push updates |
 

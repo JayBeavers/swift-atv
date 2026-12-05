@@ -247,7 +247,7 @@ internal final class CompanionStateStore: @unchecked Sendable {
         .remote(.topMenu), .remote(.suspend), .remote(.wakeUp),
         .remote(.channelUp), .remote(.channelDown),
         .remote(.screensaver), .remote(.guide), .remote(.controlCenter),
-        .siri(.button),
+        .siri(.button), .siri(.voiceInput),
     ]
 
     private static let mediaControlMap: [Capability: CompanionMediaControlFlags] = [

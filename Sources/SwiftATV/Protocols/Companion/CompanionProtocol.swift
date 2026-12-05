@@ -90,6 +90,8 @@ public actor CompanionProtocolHandler {
     private var _eventStream: AsyncStream<(String, OPACK.Value)>?
     private var pendingEvents: [(String, OPACK.Value)] = []
     private var sessionID: UInt64 = 0
+    /// `_siriEndpoint` requests received: the device stopped recording Siri audio.
+    private(set) var siriEndpoints = 0
     private var isRunning = false
     private var receiveTask: Task<Void, Never>?
 
@@ -499,6 +501,15 @@ public actor CompanionProtocolHandler {
         _ = try await sendRequest("_touchStop", content: content, timeout: timeout)
     }
 
+    static func emptyResponse(identifier: String, xid: OPACK.Value) -> OPACK.Value {
+        .dict([
+            (.string("_i"), .string(identifier)),
+            (.string("_t"), .uint(UInt64(CompanionMessageType.response.rawValue))),
+            (.string("_c"), .dict([])),
+            (.string("_x"), xid),
+        ])
+    }
+
     // MARK: - Frame Handling
 
     private func handleFrame(_ frame: CompanionFrame) {
@@ -527,6 +538,12 @@ public actor CompanionProtocolHandler {
                     }
                 }
             }
+        } else if messageType == CompanionMessageType.request.rawValue,
+            message["_i"]?.stringValue == "_siriEndpoint", let xid = message["_x"]
+        {
+            siriEndpoints += 1
+            let reply = OPACK.encode(Self.emptyResponse(identifier: "_siriEndpoint", xid: xid))
+            Task { [connection] in try? await connection.send(type: .eOPACK, payload: reply) }
         } else if messageType == CompanionMessageType.event.rawValue {
             // Event from device
             if let identifier = message["_i"]?.stringValue {

@@ -91,7 +91,7 @@ struct RelayingKeyboard: KeyboardController {
 }
 
 /// Siri relaying: button presses put Companion last, since tvOS acknowledges its `_hidC`
-/// Siri command but ignores it; voice input goes to the first protocol that supports it.
+/// Siri command but ignores it; voice input tries Companion first, as the iPhone remote does.
 struct RelayingSiri: SiriController {
     let relayer: Relayer<SiriController>
 
@@ -105,17 +105,20 @@ struct RelayingSiri: SiriController {
 
     func startVoiceInput(format: VoiceInputFormat) async throws(ATVError) -> any VoiceInputSession {
         var session: (any VoiceInputSession)?
-        try await call(relayer.all) { session = try await $0.startVoiceInput(format: format) }
+        try await call(order(companionFirst: true)) { session = try await $0.startVoiceInput(format: format) }
         guard let session else {
             throw ATVError.notSupported("Voice input not available")
         }
         return session
     }
 
-    private var buttonOrder: [SiriController] {
+    private var buttonOrder: [SiriController] { order(companionFirst: false) }
+
+    private func order(companionFirst: Bool) -> [SiriController] {
         let protocols = relayer.registeredProtocols
-        let preferred = protocols.filter { $0 != .companion } + protocols.filter { $0 == .companion }
-        return preferred.compactMap { relayer.get(for: $0) }
+        let companion = protocols.filter { $0 == .companion }
+        let others = protocols.filter { $0 != .companion }
+        return (companionFirst ? companion + others : others + companion).compactMap { relayer.get(for: $0) }
     }
 
     private func call(

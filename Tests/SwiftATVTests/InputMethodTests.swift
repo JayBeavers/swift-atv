@@ -353,7 +353,7 @@ struct CompanionSiriAndRelayingTests {
         #expect(down["_hBtS"]?.intValue == 1)
         #expect(up["_hBtS"]?.intValue == 2)
         #expect(CompanionCapabilities().capabilityInfo(.siri(.button)).state == .available)
-        #expect(CompanionCapabilities().capabilityInfo(.siri(.voiceInput)).state == .unsupported)
+        #expect(CompanionCapabilities().capabilityInfo(.siri(.voiceInput)).state == .available)
         #expect(CompanionCapabilities(isConnected: false).capabilityInfo(.siri(.button)).state == .unavailable)
     }
 
@@ -365,6 +365,46 @@ struct CompanionSiriAndRelayingTests {
             #expect(Capability.allCases.contains(capability))
         }
         #expect(Capability.siri(.voiceInput).identifier == "siri.voiceInput")
+    }
+
+    @Test func companionSiriAudioMatchesTheIPhoneEncoding() {
+        // ratv's encoding of the same two packets, which tvOS 27 answers.
+        let expected: [UInt8] = [
+            0xE3, 0x0B, 0x75, 0x48, 0x01, 0x02, 0x48, 0x03, 0x0C, 0x36, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F,
+            0x0D, 0xD2, 0xE2, 0x09, 0x0B, 0x0A, 0x08, 0xE2, 0x09, 0x0A, 0x0A, 0x0B,
+        ]
+        let content = CompanionVoiceInputSession.audioContent([Data([0x48, 1, 2]), Data([0x48, 3])])
+        #expect(Array(OPACK.encode(content)) == expected)
+        #expect(
+            Array(OPACK.encode(CompanionSiri.siriContent))
+                == Array(
+                    OPACK.encode(
+                        .dictionary([
+                            ("_vtDurMs", .uint(0)), ("_vtTwoShotSec", .uint(0)),
+                        ]))))
+    }
+
+    @Test func companionSiriAudioSplitsPacketsByDescription() throws {
+        let audio = Data([1, 2, 3, 4, 5])
+        let packets = try CompanionVoiceInputSession.split(
+            audio,
+            [
+                VoiceInputPacketDescription(startOffset: 0, dataByteSize: 2),
+                VoiceInputPacketDescription(startOffset: 2, dataByteSize: 3),
+            ]
+        )
+        #expect(packets == [Data([1, 2]), Data([3, 4, 5])])
+        #expect(throws: ATVError.self) { try CompanionVoiceInputSession.split(audio, []) }
+        #expect(throws: ATVError.self) {
+            try CompanionVoiceInputSession.split(audio, [VoiceInputPacketDescription(startOffset: 4, dataByteSize: 2)])
+        }
+    }
+
+    @Test func siriEndpointReplyIsAnEmptyResponse() {
+        let reply = CompanionProtocolHandler.emptyResponse(identifier: "_siriEndpoint", xid: .uint(42))
+        #expect(reply["_i"]?.stringValue == "_siriEndpoint")
+        #expect(reply["_t"]?.intValue == Int64(CompanionMessageType.response.rawValue))
+        #expect(reply["_x"]?.intValue == 42)
     }
 
     @Test func siriButtonPutsCompanionLastAndVoiceFallsThrough() async throws {
@@ -381,6 +421,18 @@ struct CompanionSiriAndRelayingTests {
 
         _ = try await siri.startVoiceInput()
         #expect(mrp.calls == ["siri", "voice"])
+    }
+
+    @Test func voiceInputPrefersCompanion() async throws {
+        let relayer = Relayer<SiriController>(priorities: [.mrp, .companion])
+        let mrp = FakeSiri(name: "mrp", supportsVoice: true)
+        let companion = FakeSiri(name: "companion", supportsVoice: true)
+        relayer.register(mrp, for: .mrp)
+        relayer.register(companion, for: .companion)
+
+        _ = try await RelayingSiri(relayer: relayer).startVoiceInput()
+        #expect(companion.calls == ["voice"])
+        #expect(mrp.calls.isEmpty)
     }
 
     @Test func siriButtonFallsBackToCompanionAlone() async throws {

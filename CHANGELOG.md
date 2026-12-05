@@ -11,6 +11,12 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Added
 
+- Siri voice input over Companion, as the iPhone remote sends it:
+  `startVoiceInput(format: .opus16kHzMono)` holds Siri with `_siriStart`,
+  sends 20 ms Opus packets five to an event no faster than real time, and
+  releases with `_siriStop`. It is tried before MRP. The `voice_input` CLI
+  command encodes its PCM to Opus on macOS and waits `--answer-wait` seconds
+  (default 20) for Siri to answer. Verified on tvOS 27.2.1.
 - `ATVClient.watch(identifiers:protocols:disappearanceDelay:)` returns an
   `AsyncStream<PresenceEvent>` that keeps Bonjour browsing running and reports
   `appeared`, `updated` (TXT, address, services or deep-sleep change) and
@@ -99,6 +105,9 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- OPACK encodes integers from 128 to 255 with two bytes, and each larger
+  width likewise only up to its signed maximum. tvOS reads the sized forms as
+  signed, so a one-byte 183 arrived as -73.
 - `siri` brings up Siri: button presses go to MRP first. tvOS 27 acknowledges
   Companion's `_hidC` Siri command but does nothing with it, so presses relayed
   to Companion first were lost.
