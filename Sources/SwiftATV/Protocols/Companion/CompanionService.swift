@@ -38,6 +38,7 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
     private var _audio: CompanionAudio?
     private var _keyboard: CompanionKeyboard?
     private var _touch: CompanionTouch?
+    private var _siri: CompanionSiri?
     private var _capabilities: CompanionCapabilities?
     private var _mediaCommands: CompanionMediaCommands?
 
@@ -75,6 +76,9 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
         lock.lock()
         defer { lock.unlock() }
         return _touch
+    }
+    public var siri: CompanionSiri? {
+        lock.withLock { _siri }
     }
     public var capabilities: CompanionCapabilities? {
         lock.lock()
@@ -208,6 +212,7 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
             _audio = CompanionAudio(protocol: protocolHandler, stateStore: stateStore)
             _keyboard = CompanionKeyboard(protocol: protocolHandler, stateStore: stateStore)
             _touch = touchAvailable ? CompanionTouch(protocol: protocolHandler) : nil
+            _siri = CompanionSiri(protocol: protocolHandler)
             _capabilities = CompanionCapabilities(stateStore: stateStore)
             _mediaCommands = CompanionMediaCommands(protocol: protocolHandler, stateStore: stateStore)
         }

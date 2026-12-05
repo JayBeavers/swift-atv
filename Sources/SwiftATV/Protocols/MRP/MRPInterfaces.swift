@@ -434,6 +434,9 @@ public final class MRPCapabilities: @unchecked Sendable, CapabilityProvider {
             return stateStore.capabilityInfo(capability)
                 ?? MRPMediaCommandsPlaceholder.commandInfo(command).capabilityInfo
         }
+        if let info = stateStore.input.capabilityInfo(capability) {
+            return info
+        }
         if let info = stateStore.capabilityInfo(capability) {
             return info
         }

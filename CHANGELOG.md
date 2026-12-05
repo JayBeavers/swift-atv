@@ -27,6 +27,36 @@ Pre-1.0: minor version bumps may contain breaking changes.
   make the Bonjour Sleep Proxy wake it. It returns the device's latest
   configuration once a connection succeeds, following it to a new address
   through the presence watcher, and throws `operationTimeout` otherwise.
+- `AppleTVDevice.siri` (`SiriController`) presses or holds the Siri button
+  over Companion `_hidC` or an MRP HID event, and `startVoiceInput(format:)`
+  opens a `VoiceInputSession` over direct or AirPlay-tunneled MRP: it registers
+  a voice-input device, holds the Siri button, sets the recording state, and
+  streams caller-supplied linear PCM or packetized compressed audio until
+  `finish()`. Device-sent recording-state changes arrive on
+  `recordingStateStream`. The MRP Siri HID usage, the `AudioFormatSettings`
+  plist encoding and the recording-state direction are unverified guesses.
+- `AppleTVDevice.gameControllers` (`GameControllerInput`) registers a virtual
+  micro or extended gamepad over MRP and sends `GameControllerState` button,
+  axis and digitizer snapshots. pyatv has no bodies for these messages, so
+  SwiftATV adds `GameControllerMessage`, `RegisterGameControllerMessage`,
+  `RegisterGameControllerResponseMessage` and `UnregisterGameControllerMessage`
+  protobuf definitions whose field layouts are guesses.
+- Direct and AirPlay-tunneled MRP register a `KeyboardController`
+  (`MRPKeyboard`): focus state follows `KeyboardMessage` updates and the
+  `GetKeyboardSession` reply, and text set/append/clear send `TextInputMessage`.
+  MRP field text arrives encrypted, so `textGet()` stays Companion-only.
+- New `Capability.siri` (`button`, `voiceInput`) and
+  `Capability.gameController` (`register`, `input`) cases. Voice input and game
+  controllers report unavailable until a registration succeeds, and carry a
+  diagnostic when it fails.
+
+### Changed
+
+- `AppleTVDevice.keyboard` relays across protocols: it reports focused when any
+  protocol does, sends text through the protocol reporting a focused field
+  first, and falls through on `.notSupported` or `.invalidState`.
+- `AppleTVDevice` gains `siri` and `gameControllers` requirements; custom
+  conformers must implement them.
 
 ### Fixed
 

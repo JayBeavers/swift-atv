@@ -20,7 +20,9 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 - **Power Control** -- Turn devices on/off and monitor power state
 - **Audio Control** -- Adjust volume when protocol state confirms volume control, and manage output devices over direct or AirPlay-tunneled MRP
 - **Touch/Gesture Input** -- Send swipe, tap, and click gestures when Companion touch setup is available
-- **Virtual Keyboard Input** -- Read, clear, append, and replace text in focused Apple TV text fields over Companion
+- **Virtual Keyboard Input** -- Read, clear, append, and replace text in focused Apple TV text fields over Companion; clear, append, and replace over direct or AirPlay-tunneled MRP
+- **Siri** -- Press or hold the Siri button over Companion or MRP, and stream caller-supplied audio into a Siri voice-input session over MRP (wire details unverified on a device)
+- **Virtual Game Controllers** -- Register a micro or extended gamepad over MRP and send button, axis, and digitizer state (message layouts unverified on a device)
 - **Encrypted Communication** -- ChaCha20-Poly1305 over Companion, MRP, and AirPlay 2 HAP-encrypted links
 - **Local Client Identity** -- Configure the controller/app identity sent during pairing and protocol setup with `ATVSettings.clientIdentity`, including the stable Companion Rapport identifier
 - **State-backed Capabilities** -- Typed capability availability reflects protocol state and diagnostics instead of assuming every connected interface is ready
@@ -187,6 +189,21 @@ if atv.capabilities.isAvailable(.keyboard(.textSet)) {
     try await atv.keyboard.textSet("Movie title")
 }
 
+// Siri: hold the button, or stream 16 kHz mono 16-bit PCM over MRP
+try await atv.siri.siri(action: .hold)
+let voice = try await atv.siri.startVoiceInput(format: .pcm16kHzMono)
+try await voice.send(pcmChunk)
+try await voice.finish()
+
+// Virtual game controller over MRP
+let pad = try await atv.gameControllers.register(
+    GameControllerDescriptor(name: "Pad", profile: .extendedGamepad)
+)
+var state = GameControllerState()
+state.buttonA = 1
+try await pad.send(state)
+try await pad.unregister()
+
 // Clean up
 await atv.close()
 ```
@@ -308,6 +325,8 @@ SwiftATV uses a **multi-protocol facade** architecture, routing each command to 
              │   ├─ audio          │
              │   ├─ keyboard       │
              │   ├─ touch          │
+             │   ├─ siri           │
+             │   ├─ gameControllers│
              │   ├─ capabilities   │
              │   └─ mediaCommands  │
              └──────────┬──────────┘
@@ -338,8 +357,8 @@ event. A primary or last-active protocol close still emits `connectionLost`.
 
 | Protocol | Purpose | Status |
 |----------|---------|--------|
-| **MRP** | Media Remote Protocol: direct protobuf TCP connection with timeout-bounded setup/runtime requests, pair-setup/pair-verify, remote control, metadata, push updates, power, audio, output-device mutation | Implemented |
-| **Companion** | Modern control, apps, keyboard text input/focus, best-effort touch, NoOp keepalive, timeout-bounded setup/runtime requests, full pair-setup (SRP-6a), and pair-verify | Implemented, except output-device mutation |
+| **MRP** | Media Remote Protocol: direct protobuf TCP connection with timeout-bounded setup/runtime requests, pair-setup/pair-verify, remote control, metadata, push updates, power, audio, output-device mutation, keyboard focus and text entry, Siri button and voice input, virtual game controllers | Implemented; Siri voice input and game controllers unverified on a device |
+| **Companion** | Modern control, apps, keyboard text input/focus, best-effort touch, Siri button, NoOp keepalive, timeout-bounded setup/runtime requests, full pair-setup (SRP-6a), and pair-verify | Implemented, except output-device mutation |
 | **AirPlay** | AirPlay 2 HAP pairing and MRP remote-control tunnel, including timeout-bounded HTTP/RTSP setup and MRP output-device mutation | Tunnel implemented |
 
 ## Project Structure
@@ -350,6 +369,7 @@ Sources/SwiftATV/
 ├── Constants.swift              # Enums (ATVProtocol, Capability, MediaRemoteCommand, etc.)
 ├── Errors.swift                 # ATVError, TimeoutContext, ConnectionAttemptError + wrap() factory
 ├── Interfaces.swift             # Swift protocols (all throws(ATVError))
+├── InputInterfaces.swift        # Siri, voice-input and game-controller protocols and value types
 ├── Configuration.swift          # AppleTVConfiguration, ServiceInfo, connectability helpers
 ├── Settings.swift               # Local client identity, settings vault, pairing apply helper, per-protocol settings
 ├── DeviceInfo.swift             # Device model/OS lookup tables
@@ -364,6 +384,7 @@ Sources/SwiftATV/
 ├── Core/
 │   ├── Relayer.swift           # Priority-based protocol routing, using facade protocol order
 │   ├── Facade.swift            # FacadeAppleTV unified implementation
+│   ├── InputRelaying.swift     # Keyboard and Siri relaying across protocols
 │   ├── MessageDispatcher.swift # Generic actor-based pub-sub
 │   ├── Scanner.swift           # Bonjour/mDNS discovery, TXT resolution, sleep-proxy discovery
 │   ├── PresenceWatcher.swift   # Continuous browse, debounced presence events
@@ -387,6 +408,7 @@ Sources/SwiftATV/
     │   ├── CompanionTextInputSession.swift # RTI text-input archive codec
     │   ├── CompanionPairing.swift     # OPACK-wrapped PS_Start/PS_Next flow
     │   ├── CompanionInterfaces.swift
+    │   ├── CompanionSiri.swift        # Siri button over _hidC
     │   └── CompanionService.swift
     └── MRP/
         ├── Protobuf/           # pyatv MRP .proto definitions, excluded from compilation
@@ -395,6 +417,7 @@ Sources/SwiftATV/
         ├── MRPMessages.swift    # Outbound MRP message builders, including output context changes
         ├── MRPPlayerState.swift # Now-playing state actor
         ├── MRPInterfaces.swift  # Remote, metadata, push, power, audio, capabilities, media commands
+        ├── MRPInput.swift       # Keyboard, Siri/voice input, game controllers
         ├── MRPPairing.swift     # MRP HAP pair-setup flow
         └── MRPService.swift     # MRP lifecycle and facade registration
 ```
@@ -439,10 +462,12 @@ M3 output against canned M2, error-TLV surfacing, state ordering),
 frame AAD, Companion connection race handling, Companion RTI text-input
 binary-plist encoding/decoding, AirPlay feature/pairing parsing, HAP transport
 encryption, AirPlay DataStream MRP frame extraction, cancellation-aware
-request waiter cleanup, and presence-watcher event diffing, disappearance
+request waiter cleanup, presence-watcher event diffing, disappearance
 debounce and re-resolve on TXT change with injected browse results, mDNS wake
-query bytes checked against pyatv, Wake-on-LAN magic packets, and wake retry,
-address-following, timeout and cancellation with a fake transport.
+query bytes checked against pyatv, Wake-on-LAN magic packets, wake retry,
+address-following, timeout and cancellation with a fake transport, and input
+methods (MRP keyboard, Siri voice-input and game-controller message
+construction, capability gating, Companion Siri, and keyboard/Siri relaying).
 
 CI runs the full suite on `macos-26` (Swift 6.3) and `swift:6.3-jammy`
 on `ubuntu-24.04`, plus a Swift 6.3 `swift format lint --strict` job on

@@ -583,6 +583,8 @@ public protocol AppleTVDevice: Sendable {
     var audio: AudioController { get }
     var keyboard: KeyboardController { get }
     var touch: TouchController { get }
+    var siri: SiriController { get }
+    var gameControllers: GameControllerInput { get }
     var deviceEvents: AsyncStream<DeviceEvent> { get }
 
     func connect() async throws(ATVError)

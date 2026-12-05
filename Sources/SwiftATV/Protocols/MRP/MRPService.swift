@@ -52,8 +52,10 @@ final class MRPStateStore: @unchecked Sendable {
     var outputDevicesRevision: Int { lock.withLock { _outputDevicesRevision } }
     var hasPlayingSnapshot: Bool { lock.withLock { _hasPlayingSnapshot } }
     var clientUpdatesConfigured: Bool { lock.withLock { _clientUpdatesConfigured } }
+    let input = MRPInputStateStore()
 
     func update(message: ProtocolMessageMessage) {
+        input.update(message: message)
         switch message.type {
         case .volumeDidChangeMessage:
             setVolume(message.volumeDidChangeMessage)
@@ -380,6 +382,9 @@ public final class MRPService: @unchecked Sendable {
     private var _audio: MRPAudio?
     private var _capabilities: MRPCapabilities?
     private var _mediaCommands: MRPMediaCommands?
+    private var _keyboard: MRPKeyboard?
+    private var _siri: MRPSiri?
+    private var _gameControllers: MRPGameControllers?
 
     /// Remote-control interface registered after setup.
     public var remoteControl: MRPRemoteControl? { lock.withLock { _remoteControl } }
@@ -395,6 +400,12 @@ public final class MRPService: @unchecked Sendable {
     public var capabilities: MRPCapabilities? { lock.withLock { _capabilities } }
     /// Media command controller registered after setup.
     public var mediaCommands: MRPMediaCommands? { lock.withLock { _mediaCommands } }
+    /// Keyboard interface registered after setup.
+    public var keyboard: MRPKeyboard? { lock.withLock { _keyboard } }
+    /// Siri button and voice-input interface registered after setup.
+    public var siri: MRPSiri? { lock.withLock { _siri } }
+    /// Virtual game controller interface registered after setup.
+    public var gameControllers: MRPGameControllers? { lock.withLock { _gameControllers } }
 
     func setupDiagnostics(protocol registrationProtocol: ATVProtocol) -> [ProtocolSetupDiagnostic] {
         stateStore.setupDiagnosticEntries().map { capability, info in
@@ -486,6 +497,9 @@ public final class MRPService: @unchecked Sendable {
             _audio = MRPAudio(protocol: protocolHandler, stateStore: stateStore)
             _capabilities = MRPCapabilities(stateStore: stateStore)
             _mediaCommands = MRPMediaCommands(protocol: protocolHandler, stateStore: stateStore)
+            _keyboard = MRPKeyboard(protocol: protocolHandler, store: stateStore.input)
+            _siri = MRPSiri(protocol: protocolHandler, store: stateStore.input)
+            _gameControllers = MRPGameControllers(protocol: protocolHandler, store: stateStore.input)
         }
     }
 
@@ -568,17 +582,20 @@ actor MRPProtocolHandler: MRPConnectionDelegate, MRPProtocolHandling {
             )
         }
         do {
-            _ = try await connection.sendAndReceive(
+            let keyboard = try await connection.sendAndReceive(
                 MRPMessages.getKeyboardSession(),
                 responseType: .getKeyboardSessionMessage,
                 timeout: requestTimeout
             )
+            stateStore.input.update(message: keyboard)
         } catch let error {
             guard !Self.isTerminalOptionalSetupFailure(error) else {
                 throw error
             }
-            // MRP keyboard setup is optional and SwiftATV does not expose an
-            // MRP keyboard interface yet, so no public capabilities are downgraded.
+            stateStore.input.recordFailure(
+                "MRP keyboard session request failed: \(String(describing: error))",
+                capability: .keyboard(.focusState)
+            )
         }
         if heartbeatMode == .genericMessage {
             startHeartbeat()

@@ -41,6 +41,8 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
     private let touchRelayer: Relayer<TouchController>
     private let capabilityRelayer: Relayer<CapabilityProvider>
     private let mediaCommandRelayer: Relayer<MediaCommandController>
+    private let siriRelayer: Relayer<SiriController>
+    private let gameControllerRelayer: Relayer<GameControllerInput>
 
     // Event stream
     private var eventContinuation: AsyncStream<DeviceEvent>.Continuation?
@@ -67,6 +69,8 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         self.touchRelayer = Relayer(priorities: protocolPriority)
         self.capabilityRelayer = Relayer(priorities: protocolPriority)
         self.mediaCommandRelayer = Relayer(priorities: protocolPriority)
+        self.siriRelayer = Relayer(priorities: protocolPriority)
+        self.gameControllerRelayer = Relayer(priorities: protocolPriority)
     }
 
     // MARK: - AppleTVDevice
@@ -116,11 +120,19 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
     }
 
     public var keyboard: KeyboardController {
-        keyboardRelayer.main ?? UnsupportedKeyboard()
+        RelayingKeyboard(relayer: keyboardRelayer)
     }
 
     public var touch: TouchController {
         touchRelayer.main ?? UnsupportedTouch()
+    }
+
+    public var siri: SiriController {
+        RelayingSiri(relayer: siriRelayer)
+    }
+
+    public var gameControllers: GameControllerInput {
+        gameControllerRelayer.main ?? UnsupportedGameControllers()
     }
 
     public var deviceEvents: AsyncStream<DeviceEvent> {
@@ -304,6 +316,8 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         touchRelayer.unregister(for: `protocol`)
         capabilityRelayer.unregister(for: `protocol`)
         mediaCommandRelayer.unregister(for: `protocol`)
+        siriRelayer.unregister(for: `protocol`)
+        gameControllerRelayer.unregister(for: `protocol`)
     }
 
     private func unregisterAllProtocols() {
@@ -440,6 +454,9 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         if let commands = companion.mediaCommands {
             mediaCommandRelayer.register(commands, for: .companion)
         }
+        if let siri = companion.siri {
+            siriRelayer.register(siri, for: .companion)
+        }
     }
 
     internal func setupAirPlayMRPTunnel(
@@ -537,6 +554,15 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         }
         if let commands = mrp.mediaCommands {
             mediaCommandRelayer.register(commands, for: registrationProtocol)
+        }
+        if let kb = mrp.keyboard {
+            keyboardRelayer.register(kb, for: registrationProtocol)
+        }
+        if let siri = mrp.siri {
+            siriRelayer.register(siri, for: registrationProtocol)
+        }
+        if let controllers = mrp.gameControllers {
+            gameControllerRelayer.register(controllers, for: registrationProtocol)
         }
     }
 
@@ -759,15 +785,6 @@ private struct UnsupportedAudio: AudioController {
     func setOutputDevices(_ deviceIDs: [String]) async throws(ATVError) {
         throw ATVError.notSupported("Audio not available")
     }
-}
-
-private struct UnsupportedKeyboard: KeyboardController {
-    var textFocusState: KeyboardFocusState { get async { .unknown } }
-    var focusStateStream: AsyncStream<KeyboardFocusState> { AsyncStream { $0.finish() } }
-    func textGet() async throws(ATVError) -> String? { throw ATVError.notSupported("Keyboard not available") }
-    func textClear() async throws(ATVError) { throw ATVError.notSupported("Keyboard not available") }
-    func textAppend(_ text: String) async throws(ATVError) { throw ATVError.notSupported("Keyboard not available") }
-    func textSet(_ text: String) async throws(ATVError) { throw ATVError.notSupported("Keyboard not available") }
 }
 
 private struct UnsupportedTouch: TouchController {

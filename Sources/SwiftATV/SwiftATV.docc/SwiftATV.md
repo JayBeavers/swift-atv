@@ -12,7 +12,9 @@ remote control, actively refreshed metadata, push updates, power, audio,
 output-device mutation, and HAP pairing; AirPlay 2 can pair with HAP and tunnel
 MRP traffic, including output-device mutation, when direct MRP is unavailable;
 Companion provides modern app, keyboard text input/focus, best-effort touch,
-power, audio-volume, and remote-control support. Connection setup is
+Siri button, power, audio-volume, and remote-control support. MRP also carries
+keyboard focus and text entry, Siri voice input, and virtual game controllers;
+their wire formats beyond pyatv's are unverified on a device. Connection setup is
 deterministic for implemented control protocols and follows
 ``ConnectOptions/protocols`` for both setup attempt order and facade routing.
 By default SwiftATV tries direct MRP, then AirPlay-tunneled MRP, then
@@ -117,6 +119,17 @@ await atv.close()
 - ``DeviceEvent``
 - ``KeyboardController``
 - ``TouchController``
+- ``SiriController``
+- ``VoiceInputSession``
+- ``VoiceInputFormat``
+- ``VoiceInputPacketDescription``
+- ``VoiceRecordingState``
+- ``GameControllerInput``
+- ``VirtualGameController``
+- ``GameControllerDescriptor``
+- ``GameControllerProfile``
+- ``GameControllerState``
+- ``GameControllerTouch``
 - ``AppsController``
 - ``UserAccountsController``
 - ``CapabilityProvider``
@@ -137,6 +150,8 @@ await atv.close()
 - ``AccountsCapability``
 - ``KeyboardCapability``
 - ``TouchCapability``
+- ``SiriCapability``
+- ``GameControllerCapability``
 
 ### Pairing and authentication
 
@@ -174,6 +189,7 @@ await atv.close()
 - ``CompanionPower``
 - ``CompanionAudio``
 - ``CompanionTouch``
+- ``CompanionSiri``
 - ``CompanionCapabilities``
 - ``CompanionMediaCommands``
 - ``MRPService``
@@ -186,6 +202,11 @@ await atv.close()
 - ``MRPAudio``
 - ``MRPCapabilities``
 - ``MRPMediaCommands``
+- ``MRPKeyboard``
+- ``MRPSiri``
+- ``MRPVoiceInputSession``
+- ``MRPGameControllers``
+- ``MRPVirtualGameController``
 - ``MRPFrameType``
 - ``MRPMessageType``
 - ``MRPConnectionState``

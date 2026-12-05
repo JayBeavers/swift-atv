@@ -447,6 +447,22 @@ public enum TouchCapability: String, Codable, Sendable, Hashable, CaseIterable, 
     public var description: String { rawValue }
 }
 
+/// Siri button and voice-input capabilities.
+public enum SiriCapability: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case button
+    case voiceInput
+
+    public var description: String { rawValue }
+}
+
+/// Virtual game controller capabilities.
+public enum GameControllerCapability: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case register
+    case input
+
+    public var description: String { rawValue }
+}
+
 /// A typed capability exposed by a connected Apple TV.
 public enum Capability: Sendable, Hashable, CaseIterable, Codable, CustomStringConvertible {
     case remote(RemoteCapability)
@@ -460,6 +476,8 @@ public enum Capability: Sendable, Hashable, CaseIterable, Codable, CustomStringC
     case accounts(AccountsCapability)
     case keyboard(KeyboardCapability)
     case touch(TouchCapability)
+    case siri(SiriCapability)
+    case gameController(GameControllerCapability)
 
     public static var allCases: [Capability] {
         RemoteCapability.allCases.map(Capability.remote)
@@ -473,6 +491,8 @@ public enum Capability: Sendable, Hashable, CaseIterable, Codable, CustomStringC
             + AccountsCapability.allCases.map(Capability.accounts)
             + KeyboardCapability.allCases.map(Capability.keyboard)
             + TouchCapability.allCases.map(Capability.touch)
+            + SiriCapability.allCases.map(Capability.siri)
+            + GameControllerCapability.allCases.map(Capability.gameController)
     }
 
     public var description: String { identifier }
@@ -490,6 +510,8 @@ public enum Capability: Sendable, Hashable, CaseIterable, Codable, CustomStringC
         case .accounts(let capability): return "accounts.\(capability.rawValue)"
         case .keyboard(let capability): return "keyboard.\(capability.rawValue)"
         case .touch(let capability): return "touch.\(capability.rawValue)"
+        case .siri(let capability): return "siri.\(capability.rawValue)"
+        case .gameController(let capability): return "gameController.\(capability.rawValue)"
         }
     }
 
@@ -535,6 +557,14 @@ public enum Capability: Sendable, Hashable, CaseIterable, Codable, CustomStringC
         case "touch":
             guard let value = TouchCapability(rawValue: parts[1]) else { throw Self.invalidIdentifier(identifier) }
             self = .touch(value)
+        case "siri":
+            guard let value = SiriCapability(rawValue: parts[1]) else { throw Self.invalidIdentifier(identifier) }
+            self = .siri(value)
+        case "gameController":
+            guard let value = GameControllerCapability(rawValue: parts[1]) else {
+                throw Self.invalidIdentifier(identifier)
+            }
+            self = .gameController(value)
         default:
             throw Self.invalidIdentifier(identifier)
         }
