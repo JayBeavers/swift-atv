@@ -1,0 +1,24 @@
+syntax = "proto2";
+
+import "ProtocolMessage.proto";
+
+// Not in pyatv. Extension number inferred from REGISTER_GAME_CONTROLLER_MESSAGE
+// (19) + 5; the field layout is a guess.
+extend ProtocolMessage {
+  optional RegisterGameControllerMessage registerGameControllerMessage = 24;
+}
+
+message GameControllerProperties {
+  enum Profile {
+    Unknown = 0;
+    MicroGamepad = 1;
+    ExtendedGamepad = 2;
+  }
+  optional string name = 1;
+  optional string vendorName = 2;
+  optional Profile profile = 3;
+}
+
+message RegisterGameControllerMessage {
+  optional GameControllerProperties properties = 1;
+}

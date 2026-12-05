@@ -1,0 +1,39 @@
+syntax = "proto2";
+
+import "ProtocolMessage.proto";
+
+// Not in pyatv. The extension number follows the Type-to-extension offset (+5)
+// seen across ProtocolMessage; every field layout below is a guess.
+extend ProtocolMessage {
+  optional GameControllerMessage gameControllerMessage = 23;
+}
+
+message GameControllerButtons {
+  optional float dpadX = 1;
+  optional float dpadY = 2;
+  optional float buttonA = 3;
+  optional float buttonB = 4;
+  optional float buttonX = 5;
+  optional float buttonY = 6;
+  optional float leftShoulder = 7;
+  optional float rightShoulder = 8;
+  optional float leftThumbstickX = 9;
+  optional float leftThumbstickY = 10;
+  optional float rightThumbstickX = 11;
+  optional float rightThumbstickY = 12;
+  optional float leftTrigger = 13;
+  optional float rightTrigger = 14;
+  optional float buttonMenu = 15;
+}
+
+message GameControllerDigitizer {
+  optional float x = 1;
+  optional float y = 2;
+  optional bool touchDown = 3;
+}
+
+message GameControllerMessage {
+  optional uint64 controllerID = 1;
+  optional GameControllerButtons buttons = 2;
+  optional GameControllerDigitizer digitizer = 3;
+}
