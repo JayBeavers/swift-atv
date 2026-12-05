@@ -30,7 +30,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 - **Setup and runtime timeouts**: `ConnectOptions.requestTimeout` applies to direct MRP and Companion TCP connects and setup request/response exchanges, plus AirPlay HTTP/RTSP setup. `ConnectOptions.runtimeRequestTimeout` applies to post-connect MRP and Companion request/response exchanges.
 - **Pairing/settings persistence**: `PairingHandler.finish()` returns `PairingResult`; `ATVSettings.apply(_:)` copies the paired service identifier and credentials into the correct protocol bucket. `ATVSettingsVault` stores settings under any known device identifier and merges alias records without owning the app's storage backend.
 - **Preflight policy helpers**: `AppleTVConfiguration.connectability(settings:)`, `connectableProtocols(settings:protocols:)`, `preferredPairingService(...)`, and `ServiceInfo.effectivePairingStatus(settings:)` expose local pairing/connectability policy for apps before opening network sessions. Connectable protocol results follow the supplied protocol order, and AirPlay `.notNeeded` still reports missing credentials when the MRP tunnel cannot connect without reusable HAP credentials.
-- **Request waiters**: Direct MRP and AirPlay-tunneled MRP match waiters by request identifier plus expected response type, and an identified reply with no type (`unknownMessage`) by identifier alone. Direct MRP, AirPlay-tunneled MRP, AirPlay TCP, Companion request, and scanner waiters remove owned continuations on task cancellation.
+- **Request waiters**: Direct MRP and AirPlay-tunneled MRP match waiters by request identifier alone, as pyatv does; identifierless crypto-pairing replies match by type. Messages no waiter claims go to the delegate in arrival order. Encryption and the socket write are serialized per connection so frames go out in nonce order. Direct MRP, AirPlay-tunneled MRP, AirPlay TCP, Companion request, and scanner waiters remove owned continuations on task cancellation.
 - **State-backed capabilities**: Companion and MRP capability providers report unavailable until setup, protocol events, or successful requests prove optional/stateful surfaces are usable. MRP output-device list and mutation capabilities become available after route state arrives from direct MRP or AirPlay-tunneled MRP. Companion and MRP optional setup failures are exposed with capability diagnostics when a public capability is affected. Relayed state prefers `.available` over `.unavailable` across protocols.
 - **Media commands**: `MediaCommandController` exposes broad MediaRemote command discovery and sending. Direct MRP maps `SupportedCommands` into `MediaCommandInfo`; commands requiring unmodeled queue/session/language payloads stay unsupported.
 - **Diagnostic discovery**: `ATVClient.scanWithDiagnostics` preserves discovered devices while exposing non-fatal Bonjour browser/resolver failures and empty TXT records. Filtered and unfiltered scans include `_sleep-proxy._udp` and mark matching configurations `deepSleep`.
@@ -140,7 +140,8 @@ Most tests are ported from pyatv's test suite (XCTest):
 - `CompanionServiceTests.swift` -- Companion setup resilience when optional
   `_sessionStart` / `_touchStart` requests time out or `_sessionStart` is
   malformed after credentialed pair-verify and required setup succeeds, setup
-  diagnostics, plus Companion NoOp keepalive.
+  diagnostics, `TVRCSessionStart` before a bounded `FetchAttentionState`,
+  session/touch/event teardown on close, plus Companion NoOp keepalive.
 - `ScannerTests.swift` -- SwiftATV Bonjour TXT pairing requirement parsing,
   Companion identifier extraction, NetService TXT resolver path, scan timeout
   validation, diagnostics, sleep-proxy deep-sleep discovery, and
@@ -189,5 +190,6 @@ frameworks coexist in the same target. Current Swift Testing suites:
   chunking/authentication, and DataStream protobuf payload parsing including the
   ambiguous leading-`0x08` length-prefixed case.
 - `RequestWaiterTests.swift` -- Swift Testing coverage for MRP/AirPlay
-  response-type-aware waiter matching and cancellation-aware waiter cleanup.
+  identifier waiter matching, ordered delegate delivery, heartbeat retry,
+  Companion empty-frame rejection, and cancellation-aware waiter cleanup.
 - `TestHelpers.swift` -- shared `Data(hex:)` / `.hex` helpers.

@@ -7,6 +7,19 @@ final class SettingsTests: XCTestCase {
 
     // MARK: - ATVSettings
 
+    func testDescriptionsRedactCredentialsAndPassword() {
+        var settings = ATVSettings()
+        settings.protocols.airplay = AirPlaySettings(identifier: "air", credentials: "secret-a", password: "pw-secret")
+        settings.protocols.companion = CompanionSettings(identifier: "comp", credentials: "secret-c")
+        settings.protocols.mrp = MrpSettings(identifier: "mrp", credentials: "secret-m")
+        var dumped = ""
+        dump(settings, to: &dumped)
+        for text in [String(describing: settings), String(reflecting: settings), dumped] {
+            XCTAssertFalse(text.contains("secret"), text)
+            XCTAssertTrue(text.contains("comp"), text)
+        }
+    }
+
     func testSettingsDefaults() {
         let settings = ATVSettings()
         XCTAssertEqual(settings.clientIdentity.name, "SwiftATV")

@@ -13,21 +13,22 @@ private final class PendingAirPlayMRPWaiter: @unchecked Sendable {
     }
 }
 
+/// Identified requests are matched by identifier alone, as pyatv does; the type keys only identifierless replies.
 private struct AirPlayMRPWaiterKey: Hashable, Sendable, CustomStringConvertible {
     let identifier: String?
-    let type: ProtocolMessageMessage.TypeEnum
+    let type: ProtocolMessageMessage.TypeEnum?
 
     init(identifier: String?, type: ProtocolMessageMessage.TypeEnum) {
         let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.identifier = trimmed?.isEmpty == false ? trimmed : nil
-        self.type = type
+        self.type = self.identifier == nil ? type : nil
     }
 
     var description: String {
         if let identifier {
-            return "id:\(identifier):type:\(type.rawValue)"
+            return "id:\(identifier)"
         }
-        return "type:\(type.rawValue)"
+        return "type:\(type?.rawValue ?? 0)"
     }
 }
 
@@ -65,7 +66,12 @@ internal final class AirPlayMRPTunnelTransport: @unchecked Sendable, MRPTranspor
     private var isClosed = false
     private var didShutdownGroup = false
 
-    internal weak var delegate: MRPConnectionDelegate?
+    private let delivery = MRPDelegateDelivery()
+
+    internal var delegate: MRPConnectionDelegate? {
+        get { delivery.delegate }
+        set { delivery.delegate = newValue }
+    }
 
     internal var messageStream: AsyncStream<ProtocolMessageMessage> {
         lock.lock()
@@ -471,15 +477,6 @@ internal final class AirPlayMRPTunnelTransport: @unchecked Sendable, MRPTranspor
         lock.withLock { waiters.count }
     }
 
-    /// tvOS answers some requests with the request's identifier and no type; match those by identifier alone.
-    /// Call with `lock` held.
-    private func removeUntypedReplyWaiter(for message: ProtocolMessageMessage) -> PendingAirPlayMRPWaiter? {
-        guard message.type == .unknownMessage,
-            let key = waiters.keys.first(where: { $0.identifier == message.identifier })
-        else { return nil }
-        return waiters.removeValue(forKey: key)
-    }
-
     private func handleReceivedMessage(_ message: ProtocolMessageMessage) {
         let idKey = AirPlayMRPWaiterKey(identifier: message.identifier, type: message.type)
         let typeKey = AirPlayMRPWaiterKey(identifier: nil, type: message.type)
@@ -489,7 +486,7 @@ internal final class AirPlayMRPTunnelTransport: @unchecked Sendable, MRPTranspor
             }
             let waiter =
                 if message.hasIdentifier, !message.identifier.isEmpty {
-                    waiters.removeValue(forKey: idKey) ?? removeUntypedReplyWaiter(for: message)
+                    waiters.removeValue(forKey: idKey)
                 } else {
                     waiters.removeValue(forKey: typeKey)
                 }
@@ -499,11 +496,12 @@ internal final class AirPlayMRPTunnelTransport: @unchecked Sendable, MRPTranspor
             return
         }
 
-        delivery.0?.timeoutTask?.cancel()
-        delivery.0?.continuation.resume(returning: message)
         delivery.1?.yield(message)
-        Task { [weak self] in
-            await self?.delegate?.connectionDidReceiveMessage(message)
+        if let waiter = delivery.0 {
+            waiter.timeoutTask?.cancel()
+            waiter.continuation.resume(returning: message)
+        } else {
+            self.delivery.deliver(message)
         }
     }
 

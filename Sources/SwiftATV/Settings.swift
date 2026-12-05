@@ -384,3 +384,46 @@ extension ATVSettings {
         }
     }
 }
+
+// MARK: - Redacted descriptions
+
+private func redacted(_ secret: String?) -> String {
+    secret == nil ? "nil" : "<redacted>"
+}
+
+extension AirPlaySettings: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "AirPlaySettings(identifier: \(identifier ?? "nil"), credentials: \(redacted(credentials)), "
+            + "password: \(redacted(password)), airPlayVersion: \(airPlayVersion), mrpTunnelMode: \(mrpTunnelMode))"
+    }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "identifier": identifier as Any, "credentials": redacted(credentials),
+                "password": redacted(password), "airPlayVersion": airPlayVersion, "mrpTunnelMode": mrpTunnelMode,
+            ]
+        )
+    }
+}
+
+extension CompanionSettings: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "CompanionSettings(identifier: \(identifier ?? "nil"), credentials: \(redacted(credentials)))"
+    }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror {
+        Mirror(self, children: ["identifier": identifier as Any, "credentials": redacted(credentials)])
+    }
+}
+
+extension MrpSettings: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "MrpSettings(identifier: \(identifier ?? "nil"), credentials: \(redacted(credentials)))"
+    }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror {
+        Mirror(self, children: ["identifier": identifier as Any, "credentials": redacted(credentials)])
+    }
+}

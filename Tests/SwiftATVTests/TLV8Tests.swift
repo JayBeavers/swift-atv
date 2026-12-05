@@ -7,6 +7,13 @@ final class TLV8Tests: XCTestCase {
 
     // MARK: - Write (encode) tests
 
+    func testDecodeSliceWithNonzeroStartIndex() {
+        let backing = Data([0xFF, 0xFF, 0x01, 0x02, 0xAA, 0xBB])
+        let slice = backing[2...]
+        XCTAssertEqual(TLV8.decode(slice)[0x01], Data([0xAA, 0xBB]))
+        XCTAssertEqual(TLV8.decodeEntries(slice).first?.data, Data([0xAA, 0xBB]))
+    }
+
     func testWriteSingleKey() {
         // {10: b"123"} -> b"\x0a\x03\x31\x32\x33"
         let entries = [TLV8.Entry(tag: 10, data: Data("123".utf8))]

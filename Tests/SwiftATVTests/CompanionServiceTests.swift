@@ -57,6 +57,51 @@
             )
         }
 
+        func testSetupStartsTVRemoteSessionAndBoundsAttentionStateFetch() async throws {
+            let pairVerify = FakePairVerifyFixture()
+            let server = try await FakeCompanionServer.start(
+                ignoredRequests: ["FetchAttentionState"],
+                pairVerify: pairVerify.responder
+            )
+            defer { server.stop() }
+
+            let service = CompanionService(
+                host: "127.0.0.1",
+                port: server.port,
+                credentials: pairVerify.credentials,
+                requestTimeout: 0.2,
+                runtimeRequestTimeout: 30,
+                touchStartTimeout: 0.2
+            )
+
+            let started = Date()
+            try await service.setup()
+            XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+
+            let requests = server.requests
+            let sessionStart = try XCTUnwrap(requests.firstIndex(of: "_sessionStart"))
+            let tvrcStart = try XCTUnwrap(requests.firstIndex(of: "TVRCSessionStart"))
+            let attention = try XCTUnwrap(requests.firstIndex(of: "FetchAttentionState"))
+            XCTAssertLessThan(sessionStart, tvrcStart)
+            XCTAssertLessThan(tvrcStart, attention)
+            XCTAssertEqual(
+                server.requestContent(for: "TVRCSessionStart")?["ProtocolVersionKey"]?.stringValue,
+                "1.2"
+            )
+            XCTAssertTrue(
+                service.capabilities?.capabilityInfo(.power(.state)).options["diagnostic"]?
+                    .contains("FetchAttentionState") == true
+            )
+
+            await service.close()
+            let stopped = await eventually(timeoutNanoseconds: 2_000_000_000) {
+                server.requests.contains("_sessionStop") && server.requests.contains("_touchStop")
+            }
+            XCTAssertTrue(stopped)
+            XCTAssertNotNil(server.requestContent(for: "_sessionStop")?["_sid"])
+            XCTAssertNotNil(server.requestContent(for: "_interest")?["_deregEvents"])
+        }
+
         func testSessionStartTimeoutDoesNotFailBasicSetup() async throws {
             let pairVerify = FakePairVerifyFixture()
             let server = try await FakeCompanionServer.start(

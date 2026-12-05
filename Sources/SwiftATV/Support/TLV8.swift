@@ -108,6 +108,7 @@ public enum TLV8 {
     }
 
     private static func decode(_ data: Data, strict: Bool) throws(ATVError) -> [UInt8: Data] {
+        let data = Data(data)
         var result = [UInt8: Data]()
         var offset = 0
         var lastTag: UInt8?
@@ -158,6 +159,7 @@ public enum TLV8 {
     }
 
     private static func decodeEntries(_ data: Data, strict: Bool) throws(ATVError) -> [Entry] {
+        let data = Data(data)
         var entries = [Entry]()
         var offset = 0
 

@@ -29,6 +29,7 @@ internal final class HAPSession: @unchecked Sendable {
     }
 
     func encrypt(_ data: Data) throws(ATVError) -> Data {
+        let data = Data(data)
         var encrypted = Data()
         var offset = 0
 

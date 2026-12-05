@@ -755,15 +755,34 @@ actor MRPProtocolHandler: MRPConnectionDelegate, MRPProtocolHandling {
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(nanoseconds: 30_000_000_000)
-                    _ = try await self?.exchange(MRPMessages.generic(), responseType: .genericMessage)
-                } catch is CancellationError {
-                    return
                 } catch {
-                    await self?.connection.close()
+                    return
+                }
+                guard let self else { return }
+                guard await self.heartbeat(retries: 1) else {
+                    await self.connection.close()
                     return
                 }
             }
         }
+    }
+
+    /// Retries a failed heartbeat immediately, as pyatv's `HEARTBEAT_RETRIES` does.
+    internal func heartbeat(retries: Int) async -> Bool {
+        for _ in 0...retries {
+            if Task.isCancelled { return true }
+            do {
+                _ = try await exchange(MRPMessages.generic(), responseType: .genericMessage)
+                return true
+            } catch .operationCancelled {
+                return true
+            } catch .connectionLost {
+                return false
+            } catch {
+                continue
+            }
+        }
+        return false
     }
 
     private func syncMetadataSnapshot() async {

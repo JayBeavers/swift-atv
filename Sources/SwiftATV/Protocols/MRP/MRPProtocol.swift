@@ -135,6 +135,36 @@ internal protocol MRPConnectionDelegate: AnyObject, Sendable {
     func connectionDidClose(error: Error?) async
 }
 
+/// Hands received messages to the delegate one at a time, in arrival order.
+internal final class MRPDelegateDelivery: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var _delegate: MRPConnectionDelegate?
+    private let continuation: AsyncStream<ProtocolMessageMessage>.Continuation
+
+    var delegate: MRPConnectionDelegate? {
+        get { lock.withLock { _delegate } }
+        set { lock.withLock { _delegate = newValue } }
+    }
+
+    init() {
+        let (stream, continuation) = AsyncStream.makeStream(of: ProtocolMessageMessage.self)
+        self.continuation = continuation
+        Task { [weak self] in
+            for await message in stream {
+                await self?.delegate?.connectionDidReceiveMessage(message)
+            }
+        }
+    }
+
+    deinit {
+        continuation.finish()
+    }
+
+    func deliver(_ message: ProtocolMessageMessage) {
+        continuation.yield(message)
+    }
+}
+
 internal protocol MRPTransport: AnyObject, Sendable {
     var delegate: MRPConnectionDelegate? { get set }
     var messageStream: AsyncStream<ProtocolMessageMessage> { get }
@@ -170,21 +200,22 @@ private final class PendingMRPWaiter: @unchecked Sendable {
     }
 }
 
+/// Identified requests are matched by identifier alone, as pyatv does; the type keys only identifierless replies.
 private struct MRPWaiterKey: Hashable, Sendable, CustomStringConvertible {
     let identifier: String?
-    let type: ProtocolMessageMessage.TypeEnum
+    let type: ProtocolMessageMessage.TypeEnum?
 
     init(identifier: String?, type: ProtocolMessageMessage.TypeEnum) {
         let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.identifier = trimmed?.isEmpty == false ? trimmed : nil
-        self.type = type
+        self.type = self.identifier == nil ? type : nil
     }
 
     var description: String {
         if let identifier {
-            return "id:\(identifier):type:\(type.rawValue)"
+            return "id:\(identifier)"
         }
-        return "type:\(type.rawValue)"
+        return "type:\(type?.rawValue ?? 0)"
     }
 }
 
@@ -237,6 +268,8 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
     private let group: EventLoopGroup
     private let ownsGroup: Bool
     private let lock = NSLock()
+    /// Serializes encrypt-and-write so frames reach the wire in nonce order.
+    private let sendLock = NSLock()
 
     private var channel: Channel?
     private var cipher: ChaCha20Cipher8ByteNonce?
@@ -248,7 +281,12 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
     private var didShutdownGroup = false
     private var state: MRPConnectionState = .disconnected
 
-    internal weak var delegate: MRPConnectionDelegate?
+    private let delivery = MRPDelegateDelivery()
+
+    internal var delegate: MRPConnectionDelegate? {
+        get { delivery.delegate }
+        set { delivery.delegate = newValue }
+    }
 
     internal var messageStream: AsyncStream<ProtocolMessageMessage> {
         lock.lock()
@@ -364,25 +402,33 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
             throw ATVError.connectionFailed(message: "Not connected")
         }
 
-        let payload: Data
+        let serialized: Data
         do {
-            let serialized = try message.serializedData()
-            if let cipher = stateSnapshot.1 {
-                payload = try cipher.encrypt(serialized)
-            } else {
-                payload = serialized
-            }
-        } catch let err as ATVError {
-            throw err
+            serialized = try message.serializedData()
         } catch {
             throw ATVError.wrap(error)
         }
 
-        let frame = MRPVarint.encode(payload.count) + payload
-        var buffer = channel.allocator.buffer(capacity: frame.count)
-        buffer.writeBytes(frame)
+        let write: Result<EventLoopFuture<Void>, ATVError> = sendLock.withLock {
+            let payload: Data
+            if let cipher = stateSnapshot.1 {
+                do {
+                    payload = try cipher.encrypt(serialized)
+                } catch {
+                    return .failure(error as? ATVError ?? ATVError.wrap(error))
+                }
+            } else {
+                payload = serialized
+            }
+            let frame = MRPVarint.encode(payload.count) + payload
+            var buffer = channel.allocator.buffer(capacity: frame.count)
+            buffer.writeBytes(frame)
+            return .success(channel.writeAndFlush(buffer))
+        }
         do {
-            try await channel.writeAndFlush(buffer)
+            try await write.get().get()
+        } catch let err as ATVError {
+            throw err
         } catch {
             let nowClosed = lock.withLock { isClosed }
             if nowClosed {
@@ -535,15 +581,6 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
         }
     }
 
-    /// tvOS answers some requests with the request's identifier and no type; match those by identifier alone.
-    /// Call with `lock` held.
-    private func removeUntypedReplyWaiter(for message: ProtocolMessageMessage) -> PendingMRPWaiter? {
-        guard message.type == .unknownMessage,
-            let key = waiters.keys.first(where: { $0.identifier == message.identifier })
-        else { return nil }
-        return waiters.removeValue(forKey: key)
-    }
-
     private func installWaiter(key: MRPWaiterKey, waiter: PendingMRPWaiter) -> WaiterInstallResult {
         lock.withLock {
             if isClosed { return .closed }
@@ -677,18 +714,19 @@ public final class MRPConnection: @unchecked Sendable, MRPTransport {
             let typeKey = MRPWaiterKey(identifier: nil, type: message.type)
             let waiter =
                 if message.hasIdentifier, !message.identifier.isEmpty {
-                    waiters.removeValue(forKey: idKey) ?? removeUntypedReplyWaiter(for: message)
+                    waiters.removeValue(forKey: idKey)
                 } else {
                     waiters.removeValue(forKey: typeKey)
                 }
             let cont = messageContinuation
             lock.unlock()
 
-            waiter?.timeoutTask?.cancel()
-            waiter?.continuation.resume(returning: message)
             cont?.yield(message)
-            Task { [weak self] in
-                await self?.delegate?.connectionDidReceiveMessage(message)
+            if let waiter {
+                waiter.timeoutTask?.cancel()
+                waiter.continuation.resume(returning: message)
+            } else {
+                delivery.deliver(message)
             }
 
             lock.lock()

@@ -11,6 +11,26 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- Direct MRP and AirPlay-tunneled MRP match a reply to its request by
+  identifier alone, as pyatv does; only identifierless crypto-pairing replies
+  are matched by type. tvOS answers `GetKeyboardSession` with a
+  `KeyboardMessage`, so every MRP connect waited out one request timeout.
+- MRP messages reach the player state one at a time in arrival order, and a
+  reply consumed by a request waiter is no longer processed a second time.
+- The MRP heartbeat retries once before closing the connection, as pyatv does.
+- Companion setup sends `TVRCSessionStart` after `_sessionStart`, which recent
+  tvOS requires before it answers `FetchAttentionState`. The initial power
+  fetch uses the setup request timeout and records a `power.state` setup
+  diagnostic when it fails, so connect no longer stalls for the runtime timeout.
+- Companion close unsubscribes events and sends `_sessionStop` and `_touchStop`.
+- MRP, Companion and AirPlay serialize encryption and the socket write, so
+  concurrent sends reach the wire in nonce order.
+- Companion drops an empty frame other than NoOp once encryption is on, since
+  an empty frame carries no authentication tag.
+- `TLV8.decode`, `TLV8.decodeEntries` and AirPlay HAP encryption accept `Data`
+  slices with a nonzero start index.
+- `AirPlaySettings`, `CompanionSettings` and `MrpSettings` redact credentials and
+  the AirPlay password from `description`, `debugDescription` and `dump`.
 - Direct MRP and AirPlay-tunneled MRP now resolve a request waiter from a reply
   that carries the request identifier but no message type. tvOS answers the
   post-HID `GenericMessage` flush and the `ClientUpdatesConfig` subscription

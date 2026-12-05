@@ -86,6 +86,8 @@ public final class CompanionConnection: @unchecked Sendable {
     private let group: EventLoopGroup
     private let ownsGroup: Bool
     private let lock = NSLock()
+    /// Serializes encrypt-and-write so frames reach the wire in nonce order.
+    private let sendLock = NSLock()
 
     // Protected by lock
     private var channel: Channel?
@@ -242,16 +244,20 @@ public final class CompanionConnection: @unchecked Sendable {
             currentCipher = cph
         }
 
-        let frameData = try Self.encodeFrame(
-            type: type,
-            payload: payload,
-            cipher: currentCipher
-        )
-
-        var buffer = channel.allocator.buffer(capacity: frameData.count)
-        buffer.writeBytes(frameData)
+        let write: Result<EventLoopFuture<Void>, ATVError> = sendLock.withLock {
+            do {
+                let frameData = try Self.encodeFrame(type: type, payload: payload, cipher: currentCipher)
+                var buffer = channel.allocator.buffer(capacity: frameData.count)
+                buffer.writeBytes(frameData)
+                return .success(channel.writeAndFlush(buffer))
+            } catch {
+                return .failure(error as? ATVError ?? ATVError.wrap(error))
+            }
+        }
         do {
-            try await channel.writeAndFlush(buffer)
+            try await write.get().get()
+        } catch let err as ATVError {
+            throw err
         } catch {
             // Race: between the snapshot above and this write, `close()`
             // or `handleConnectionClosed` may have flipped `isClosed` and
@@ -701,6 +707,11 @@ public final class CompanionConnection: @unchecked Sendable {
 
             let frameType = CompanionFrameType(rawValue: header[0]) ?? .unknown
             let currentCipher = cipher
+
+            // An empty frame carries no authentication tag, so once encrypted only NoOp may be empty.
+            if currentCipher != nil, payload.isEmpty, frameType != .noOp {
+                continue
+            }
 
             // Decrypt outside lock if possible, but cipher is thread-safe
             if let currentCipher, !payload.isEmpty {

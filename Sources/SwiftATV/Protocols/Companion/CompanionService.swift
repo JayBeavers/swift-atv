@@ -29,6 +29,7 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
     private var credentials: HAPCredentials?
     private var eventTask: Task<Void, Never>?
     private var keepAliveTask: Task<Void, Never>?
+    private var subscribedEvents: [String] = []
 
     private var _remoteControl: CompanionRemoteControl?
     private var _apps: CompanionApps?
@@ -180,13 +181,16 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
             timeout: requestTimeout
         )
         let sessionStarted = try await startSessionIfAvailable()
+        try await startTVRemoteSessionIfAvailable()
         let touchAvailable = sessionStarted ? try await startTouchIfAvailable() : false
         stateStore.setTouchAvailable(touchAvailable)
         startEventLoop()
         try await protocolHandler.subscribeEvents(["_iMC"])
+        lock.withLock { subscribedEvents = ["_iMC"] }
         for optionalEvent in ["SystemStatus", "TVSystemStatus", "_tiStarted", "_tiStopped"] {
             do {
                 try await protocolHandler.subscribeEvents([optionalEvent])
+                lock.withLock { subscribedEvents.append(optionalEvent) }
             } catch let error {
                 guard !Self.isTerminalOptionalSetupFailure(error) else {
                     throw error
@@ -216,8 +220,9 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
         eventTask?.cancel()
         eventTask = nil
         stateStore.setConnected(false)
-        let keyboard = lock.withLock { _keyboard }
+        let (keyboard, touch) = lock.withLock { (_keyboard, _touch) }
         try? await keyboard?.stopTextInput()
+        await stopRemoteSession(touchStarted: touch != nil)
         await protocolHandler.stop()
         await connection.close()
     }
@@ -238,6 +243,32 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
             }
             recordTouchSetupFailure(error)
             return false
+        }
+    }
+
+    private func startTVRemoteSessionIfAvailable() async throws(ATVError) {
+        do {
+            try await protocolHandler.startTVRemoteSession(timeout: requestTimeout)
+        } catch let error {
+            guard !Self.isTerminalOptionalSetupFailure(error) else {
+                throw error
+            }
+        }
+    }
+
+    /// Best-effort teardown matching pyatv's disconnect; errors are ignored as the connection is closing.
+    private func stopRemoteSession(touchStarted: Bool) async {
+        let timeout = min(requestTimeout, 2)
+        let events = lock.withLock {
+            defer { subscribedEvents = [] }
+            return subscribedEvents
+        }
+        for event in events {
+            try? await protocolHandler.unsubscribeEvents([event])
+        }
+        try? await protocolHandler.stopSession(timeout: timeout)
+        if touchStarted {
+            try? await protocolHandler.stopTouch(timeout: timeout)
         }
     }
 
@@ -377,14 +408,20 @@ public final class CompanionService: @unchecked Sendable, CompanionConnectionDel
 
     private func refreshPowerState() async throws(ATVError) {
         do {
-            let response = try await protocolHandler.sendRequest("FetchAttentionState")
+            let response = try await protocolHandler.sendRequest(
+                "FetchAttentionState",
+                timeout: requestTimeout
+            )
             let content = response["_c"] ?? response
             handleSystemStatusEvent(content)
         } catch let error {
             guard !Self.isTerminalOptionalSetupFailure(error) else {
                 throw error
             }
-            // Power remains unavailable until a status event arrives.
+            stateStore.recordSetupFailure(
+                "Companion FetchAttentionState failed: \(error.errorDescription ?? String(describing: error))",
+                affectedCapabilities: [.power(.state)]
+            )
         }
     }
 

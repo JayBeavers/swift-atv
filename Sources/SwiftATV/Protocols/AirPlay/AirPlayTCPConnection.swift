@@ -23,6 +23,8 @@ internal final class AirPlayTCPConnection: @unchecked Sendable {
     private let group: EventLoopGroup
     private let ownsGroup: Bool
     private let lock = NSLock()
+    /// Serializes encrypt-and-write so frames reach the wire in nonce order.
+    private let sendLock = NSLock()
 
     private var channel: Channel?
     private var hapSession: HAPSession?
@@ -99,30 +101,35 @@ internal final class AirPlayTCPConnection: @unchecked Sendable {
     }
 
     func send(_ data: Data) async throws(ATVError) {
-        let prepared: Result<(Channel, Data), ATVError> = lock.withLock {
-            guard !isClosed else {
-                return .failure(ATVError.connectionLost("Connection has been closed"))
-            }
-            guard let channel = self.channel else {
-                return .failure(ATVError.connectionFailed(message: "Not connected"))
-            }
-            if let hapSession {
-                do {
-                    return .success((channel, try hapSession.encrypt(data)))
-                } catch let err as ATVError {
-                    return .failure(err)
-                } catch {
-                    return .failure(ATVError.wrap(error))
+        let write: Result<EventLoopFuture<Void>, ATVError> = sendLock.withLock {
+            let prepared: Result<(Channel, Data), ATVError> = lock.withLock {
+                guard !isClosed else {
+                    return .failure(ATVError.connectionLost("Connection has been closed"))
                 }
+                guard let channel = self.channel else {
+                    return .failure(ATVError.connectionFailed(message: "Not connected"))
+                }
+                if let hapSession {
+                    do {
+                        return .success((channel, try hapSession.encrypt(data)))
+                    } catch let err as ATVError {
+                        return .failure(err)
+                    } catch {
+                        return .failure(ATVError.wrap(error))
+                    }
+                }
+                return .success((channel, data))
             }
-            return .success((channel, data))
+            return prepared.map { channel, wireData in
+                var buffer = channel.allocator.buffer(capacity: wireData.count)
+                buffer.writeBytes(wireData)
+                return channel.writeAndFlush(buffer)
+            }
         }
-        let (channel, wireData) = try prepared.get()
-
-        var buffer = channel.allocator.buffer(capacity: wireData.count)
-        buffer.writeBytes(wireData)
         do {
-            try await channel.writeAndFlush(buffer)
+            try await write.get().get()
+        } catch let err as ATVError {
+            throw err
         } catch {
             let closed = lock.withLock { isClosed }
             if closed {

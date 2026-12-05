@@ -436,6 +436,23 @@ public actor CompanionProtocolHandler {
         sessionID = try Self.sessionIdentifier(localSID: localSID, remoteSID: remoteSID)
     }
 
+    /// Register a TV Remote Client session; recent tvOS answers `FetchAttentionState` only after this.
+    internal func startTVRemoteSession(timeout: TimeInterval) async throws(ATVError) {
+        let content = OPACK.Value.dictionary([("ProtocolVersionKey", .string("1.2"))])
+        _ = try await sendRequest("TVRCSessionStart", content: content, timeout: timeout)
+    }
+
+    /// Stop the session opened by ``startSession(timeout:)``, if any.
+    internal func stopSession(timeout: TimeInterval) async throws(ATVError) {
+        guard sessionID != 0 else { return }
+        let content = OPACK.Value.dictionary([
+            ("_srvT", .string("com.apple.tvremoteservices")),
+            ("_sid", .uint(sessionID)),
+        ])
+        _ = try await sendRequest("_sessionStop", content: content, timeout: timeout)
+        sessionID = 0
+    }
+
     internal static func sessionIdentifier(localSID: UInt64, remoteSID: Int64) throws(ATVError) -> UInt64 {
         guard localSID <= UInt64(UInt32.max) else {
             throw ATVError.invalidResponse("Companion local session ID is out of range")
@@ -454,6 +471,14 @@ public actor CompanionProtocolHandler {
         try await sendEvent("_interest", content: content)
     }
 
+    /// Unsubscribe from events.
+    internal func unsubscribeEvents(_ events: [String]) async throws(ATVError) {
+        let content = OPACK.Value.dictionary([
+            ("_deregEvents", .array(events.map { .string($0) }))
+        ])
+        try await sendEvent("_interest", content: content)
+    }
+
     /// Initialize touchpad.
     ///
     /// - Parameter timeout: Maximum time to wait for the `_touchStart` response.
@@ -467,11 +492,11 @@ public actor CompanionProtocolHandler {
     }
 
     /// Stop touchpad.
-    public func stopTouch() async throws(ATVError) {
+    public func stopTouch(timeout: TimeInterval? = nil) async throws(ATVError) {
         let content = OPACK.Value.dictionary([
             ("_i", .uint(1))
         ])
-        _ = try await sendRequest("_touchStop", content: content)
+        _ = try await sendRequest("_touchStop", content: content, timeout: timeout)
     }
 
     // MARK: - Frame Handling
