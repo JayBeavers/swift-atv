@@ -52,10 +52,18 @@ final class OPACKTests: XCTestCase {
     }
 
     func testEncodeUInt8Max() throws {
-        let encoded = OPACK.encode(.uint(255))
-        XCTAssertEqual(encoded[0], 0x30)
+        let encoded = OPACK.encode(.uint(127))
+        XCTAssertEqual(Array(encoded), [0x30, 0x7F])
         let decoded = try OPACK.decode(encoded)
-        XCTAssertEqual(decoded.intValue, 255)
+        XCTAssertEqual(decoded.intValue, 127)
+    }
+
+    /// tvOS reads sized integers as signed: 183 in one byte would be -73.
+    func testEncodeSignedWidthBoundaries() throws {
+        XCTAssertEqual(Array(OPACK.encode(.uint(183))), [0x31, 0xB7, 0x00])
+        XCTAssertEqual(Array(OPACK.encode(.uint(0x8000))), [0x32, 0x00, 0x80, 0x00, 0x00])
+        XCTAssertEqual(OPACK.encode(.uint(0x8000_0000)).first, 0x33)
+        XCTAssertEqual(try OPACK.decode(OPACK.encode(.uint(255))).intValue, 255)
     }
 
     func testEncodeUInt16() throws {

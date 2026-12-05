@@ -253,17 +253,18 @@ public enum OPACK {
         }
     }
 
+    /// Apple reads sized integers as signed, so each width only carries its positive half.
     private static func encodeUInt(_ value: UInt64, into data: inout Data) {
         if value <= 39 {
             data.append(inlineIntBase + UInt8(value))
-        } else if value <= 0xFF {
+        } else if value <= 0x7F {
             data.append(int8Tag)
             data.append(UInt8(value))
-        } else if value <= 0xFFFF {
+        } else if value <= 0x7FFF {
             data.append(int16Tag)
             var le = UInt16(value).littleEndian
             data.append(Data(bytes: &le, count: 2))
-        } else if value <= 0xFFFF_FFFF {
+        } else if value <= 0x7FFF_FFFF {
             data.append(int32Tag)
             var le = UInt32(value).littleEndian
             data.append(Data(bytes: &le, count: 4))
