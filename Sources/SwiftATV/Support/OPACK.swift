@@ -21,12 +21,6 @@ public enum OPACK {
     private static let int32Tag: UInt8 = 0x32
     private static let int64Tag: UInt8 = 0x33
 
-    // Negative integer tags
-    private static let negInt8Tag: UInt8 = 0x38
-    private static let negInt16Tag: UInt8 = 0x39
-    private static let negInt32Tag: UInt8 = 0x3A
-    private static let negInt64Tag: UInt8 = 0x3B
-
     // Float
     private static let float32Tag: UInt8 = 0x35
     private static let float64Tag: UInt8 = 0x36
@@ -159,7 +153,10 @@ public enum OPACK {
             if v >= 0 {
                 encodeUInt(UInt64(v), into: &data)
             } else {
-                encodeNegInt(v, into: &data)
+                // Two's complement in eight bytes, as ratv writes negatives.
+                data.append(int64Tag)
+                var le = UInt64(bitPattern: v).littleEndian
+                data.append(Data(bytes: &le, count: 8))
             }
 
         case .uint(let v):
@@ -275,33 +272,6 @@ public enum OPACK {
         }
     }
 
-    private static func encodeNegInt(_ value: Int64, into data: inout Data) {
-        if value == -1 {
-            data.append(negativeOneValue)
-            return
-        }
-        let absVal =
-            value == Int64.min
-            ? UInt64(Int64.max) + 1
-            : UInt64(-value)
-        if absVal <= 0xFF {
-            data.append(negInt8Tag)
-            data.append(UInt8(absVal))
-        } else if absVal <= 0xFFFF {
-            data.append(negInt16Tag)
-            var le = UInt16(absVal).littleEndian
-            data.append(Data(bytes: &le, count: 2))
-        } else if absVal <= 0xFFFF_FFFF {
-            data.append(negInt32Tag)
-            var le = UInt32(absVal).littleEndian
-            data.append(Data(bytes: &le, count: 4))
-        } else {
-            data.append(negInt64Tag)
-            var le = absVal.littleEndian
-            data.append(Data(bytes: &le, count: 8))
-        }
-    }
-
     // MARK: - Decoding
 
     /// Decode an OPACK binary payload into a Value.
@@ -390,21 +360,7 @@ public enum OPACK {
             return record(.uint(UInt64(val)))
         case int64Tag:
             let val = try readUInt64LE(data, offset: &offset)
-            return record(.uint(val))
-
-        // Negative integers
-        case negInt8Tag:
-            let val = try readUInt8(data, offset: &offset)
-            return record(.int(try negativeMagnitude(UInt64(val))))
-        case negInt16Tag:
-            let val = try readUInt16LE(data, offset: &offset)
-            return record(.int(try negativeMagnitude(UInt64(val))))
-        case negInt32Tag:
-            let val = try readUInt32LE(data, offset: &offset)
-            return record(.int(try negativeMagnitude(UInt64(val))))
-        case negInt64Tag:
-            let val = try readUInt64LE(data, offset: &offset)
-            return record(.int(try negativeMagnitude(val)))
+            return record(val > UInt64(Int64.max) ? .int(Int64(bitPattern: val)) : .uint(val))
 
         // Floats
         case float32Tag:
@@ -603,17 +559,6 @@ public enum OPACK {
         }
         offset += byteCount
         return try intLength(index)
-    }
-
-    private static func negativeMagnitude(_ magnitude: UInt64) throws -> Int64 {
-        let minMagnitude = UInt64(Int64.max) + 1
-        if magnitude == minMagnitude {
-            return Int64.min
-        }
-        guard magnitude <= UInt64(Int64.max) else {
-            throw ATVError.invalidData("OPACK: negative integer magnitude out of range")
-        }
-        return -Int64(magnitude)
     }
 
     private static func objectReference(_ index: Int, from objectList: [Value]) throws -> Value {

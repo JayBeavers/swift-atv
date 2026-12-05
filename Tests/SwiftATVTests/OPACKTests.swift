@@ -96,11 +96,11 @@ final class OPACKTests: XCTestCase {
 
     // MARK: - Negative integers
 
+    /// Negatives go out as 0x33 and eight two's-complement bytes, as ratv writes them.
     func testEncodeNegativeOne() throws {
         let encoded = OPACK.encode(.int(-1))
-        XCTAssertEqual(encoded, Data([0x07]))  // canonical -1 tag
-        let decoded = try OPACK.decode(encoded)
-        XCTAssertEqual(decoded.intValue, -1)
+        XCTAssertEqual(Array(encoded), [0x33, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+        XCTAssertEqual(try OPACK.decode(encoded).intValue, -1)
     }
 
     func testDecodeCanonicalNegativeOne() throws {
@@ -108,32 +108,17 @@ final class OPACKTests: XCTestCase {
         XCTAssertEqual(decoded.intValue, -1)
     }
 
-    func testEncodeNegativeInt42() throws {
-        let encoded = OPACK.encode(.int(-42))
-        let decoded = try OPACK.decode(encoded)
-        XCTAssertEqual(decoded.intValue, -42)
+    func testNegativeIntegersRoundTrip() throws {
+        for value: Int64 in [-42, -256, -100_000, Int64.min] {
+            let encoded = OPACK.encode(.int(value))
+            XCTAssertEqual(encoded.count, 9)
+            XCTAssertEqual(encoded.first, 0x33)
+            XCTAssertEqual(try OPACK.decode(encoded).intValue, value)
+        }
     }
 
-    func testEncodeNegativeInt16() throws {
-        let encoded = OPACK.encode(.int(-256))
-        XCTAssertEqual(encoded[0], 0x39)  // neg int16 tag
-        let decoded = try OPACK.decode(encoded)
-        XCTAssertEqual(decoded.intValue, -256)
-    }
-
-    func testEncodeNegativeInt32() throws {
-        let encoded = OPACK.encode(.int(-100000))
-        XCTAssertEqual(encoded[0], 0x3A)  // neg int32 tag
-        let decoded = try OPACK.decode(encoded)
-        XCTAssertEqual(decoded.intValue, -100000)
-    }
-
-    func testEncodeNegativeInt64Min() throws {
-        let encoded = OPACK.encode(.int(Int64.min))
-        XCTAssertEqual(encoded[0], 0x3B)  // neg int64 tag
-
-        let decoded = try OPACK.decode(encoded)
-        XCTAssertEqual(decoded.intValue, Int64.min)
+    func testRejectsUnknownNegativeTags() {
+        XCTAssertThrowsError(try OPACK.decode(Data([0x38, 0x01])))
     }
 
     // MARK: - Floats
@@ -506,11 +491,6 @@ final class OPACKTests: XCTestCase {
 
     func testDecodeMissingEndlessDictTerminator() {
         XCTAssertThrowsError(try OPACK.decode(Data([0xEF, 0x41, 0x61, 0x01])))
-    }
-
-    func testDecodeNegativeInt64MagnitudeOverflow() {
-        let data = Data([0x3B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
-        XCTAssertThrowsError(try OPACK.decode(data))
     }
 
     func testDecodeData64LengthOverflow() {

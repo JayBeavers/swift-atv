@@ -105,6 +105,9 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- OPACK encodes negative integers as tag 0x33 with eight two's-complement
+  bytes, as ratv does, and reads 0x33 values above `Int64.max` as negative.
+  The 0x38-0x3B tags it used before are not OPACK and are no longer read.
 - OPACK encodes integers from 128 to 255 with two bytes, and each larger
   width likewise only up to its signed maximum. tvOS reads the sized forms as
   signed, so a one-byte 183 arrived as -73.
