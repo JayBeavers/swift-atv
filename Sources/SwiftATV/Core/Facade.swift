@@ -64,7 +64,7 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         self.pushUpdaterRelayer = Relayer(priorities: protocolPriority)
         self.appsRelayer = Relayer(priorities: protocolPriority)
         self.userAccountsRelayer = Relayer(priorities: protocolPriority)
-        self.powerRelayer = Relayer(priorities: protocolPriority)
+        self.powerRelayer = Relayer(priorities: Self.powerPriorities(from: protocolPriority))
         self.audioRelayer = Relayer(priorities: protocolPriority)
         self.keyboardRelayer = Relayer(priorities: protocolPriority)
         self.touchRelayer = Relayer(priorities: protocolPriority)
@@ -73,6 +73,11 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         self.siriRelayer = Relayer(priorities: protocolPriority)
         self.gameControllerRelayer = Relayer(priorities: protocolPriority)
         self.streamController = DeviceStreamController(configuration: configuration, settings: settings)
+    }
+
+    /// Companion first, as pyatv's `FacadePower`: tunneled MRP reports On while the TV sleeps.
+    static func powerPriorities(from priorities: [ATVProtocol]) -> [ATVProtocol] {
+        [.companion] + priorities.filter { $0 != .companion }
     }
 
     // MARK: - AppleTVDevice

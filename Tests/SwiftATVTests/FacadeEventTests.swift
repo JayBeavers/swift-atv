@@ -3,6 +3,12 @@ import XCTest
 @testable import SwiftATV
 
 final class FacadeEventTests: XCTestCase {
+    func testPowerPrefersCompanionWhateverTheConnectOrder() {
+        XCTAssertEqual(
+            FacadeAppleTV.powerPriorities(from: [.mrp, .airPlay, .companion]), [.companion, .mrp, .airPlay])
+        XCTAssertEqual(FacadeAppleTV.powerPriorities(from: [.airPlay]), [.companion, .airPlay])
+    }
+
     func testUnsupportedMetadataThrowsNotSupported() async {
         let facade = FacadeAppleTV(
             configuration: AppleTVConfiguration(address: "127.0.0.1", name: "Test"),
