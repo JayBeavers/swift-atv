@@ -34,6 +34,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 - **State-backed capabilities**: Companion and MRP capability providers report unavailable until setup, protocol events, or successful requests prove optional/stateful surfaces are usable. MRP output-device list and mutation capabilities become available after route state arrives from direct MRP or AirPlay-tunneled MRP. Companion and MRP optional setup failures are exposed with capability diagnostics when a public capability is affected. Relayed state prefers `.available` over `.unavailable` across protocols.
 - **Media commands**: `MediaCommandController` exposes broad MediaRemote command discovery and sending. Direct MRP maps `SupportedCommands` into `MediaCommandInfo`; commands requiring unmodeled queue/session/language payloads stay unsupported.
 - **Presence watching**: `ATVClient.watch` (`Core/PresenceWatcher.swift`) keeps one `NWBrowser` per service type running. `PresenceWatcher` resolves each endpoint once (again on TXT change, superseding the older resolve), and `PresenceTracker` merges the live services with `ATVScanner.mergedDevices` and diffs snapshots into `appeared`/`updated`/`disappeared`. A removed endpoint still counts until `disappearanceDelay` passes, so flapping removals are silent. Scan keeps its own fixed-window browse; both share the resolver and merge.
+- **Wake**: `ATVClient.wake` (`Core/Wake.swift`) runs `DeviceWaker` rounds about every 2 s: unicast and multicast mDNS ANY queries with the QU bit for the device's service instances plus `_sleep-proxy._udp` (byte-identical to pyatv's `create_service_queries`), a Wake-on-LAN magic packet (broadcast and directed, port 9) when `deviceInfo.macAddress` is known, then TCP knocks on the advertised ports plus pyatv's knock ports. A knock that connects means awake; a SYN to a proxied port is what makes the Sleep Proxy wake the device. A presence watcher follows the device to a new address. `WakeTransport` is injected so tests send nothing.
 - **Diagnostic discovery**: `ATVClient.scanWithDiagnostics` preserves discovered devices while exposing non-fatal Bonjour browser/resolver failures and empty TXT records. Filtered and unfiltered scans include `_sleep-proxy._udp` and mark matching configurations `deepSleep`.
 - **Structured timeouts**: `ATVError.operationTimeout` carries `TimeoutContext` with protocol, operation, request identifier, and duration.
 - **Actor-based concurrency**: `MessageDispatcher` uses Swift actors for thread-safe pub-sub messaging
@@ -42,7 +43,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 ### Module Layout
 
 - `Sources/SwiftATV/` -- Library source
-  - `ATVClient.swift` -- Public facade API: `scan`, `scanWithDiagnostics`, `watch`, `ConnectOptions`/`ConnectResult`, and `pair`
+  - `ATVClient.swift` -- Public facade API: `scan`, `scanWithDiagnostics`, `watch`, `wake`, `ConnectOptions`/`ConnectResult`, and `pair`
   - `Constants.swift` -- All enums (`ATVProtocol`, `Capability`, `MediaRemoteCommand`, `DeviceState`, etc.)
   - `Interfaces.swift` -- Swift protocol definitions (`RemoteControl`, `CapabilityProvider`, `MediaCommandController`, `AppleTVDevice`, etc.)
   - `Configuration.swift` -- `AppleTVConfiguration`, `ServiceInfo`, pairing status, and connectability helpers
@@ -50,7 +51,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
   - `Errors.swift` -- `ATVError`, `TimeoutContext`, and `ConnectionAttemptError` (all public API is `throws(ATVError)`)
   - `Settings.swift` -- `ATVSettings`, `ATVSettingsVault`, local `ClientIdentitySettings`, pairing-result apply helper, and protocol-specific credential settings
   - `Support/` -- Binary codecs: OPACK, TLV8, BinaryPlistArchive, ChaCha20-Poly1305, AirPlay HAP session encryption
-  - `Core/` -- Relayer, Facade, Scanner (NWBrowser plus NetService TXT resolution, filtered/unfiltered sleep-proxy discovery, identifier-first merge with any-shared-address fallback across all resolved addresses, one resolve per endpoint, PresenceWatcher continuous browse with debounced presence events, and diagnostics including resolves cut off by the scan deadline), MessageDispatcher
+  - `Core/` -- Relayer, Facade, Scanner (NWBrowser plus NetService TXT resolution, filtered/unfiltered sleep-proxy discovery, identifier-first merge with any-shared-address fallback across all resolved addresses, one resolve per endpoint, PresenceWatcher continuous browse with debounced presence events, Wake deep-sleep wake, and diagnostics including resolves cut off by the scan deadline), MessageDispatcher
   - `Auth/`
     - `HAPCredentials.swift` -- Long-term key storage/serialization
     - `SRPAuth.swift` -- Ed25519/X25519/HKDF primitives
@@ -171,7 +172,7 @@ Most tests are ported from pyatv's test suite (XCTest):
 - `ConsumerCompileTests.swift` -- consumer-style imports proving
   module-qualified types such as `SwiftATV.ATVProtocol`, typed capabilities,
   media command options, settings vaults, enriched connect attempts, scan
-  diagnostics, and presence events compile alongside `ATVClient` facade calls.
+  diagnostics, presence events, and wake compile alongside `ATVClient` facade calls.
 
 New work uses Swift Testing (`import Testing`, `@Test`, `@Suite`) — both
 frameworks coexist in the same target. Current Swift Testing suites:
@@ -200,4 +201,8 @@ frameworks coexist in the same target. Current Swift Testing suites:
   `PresenceWatcher` resolve-once, re-resolve on TXT change, superseded-resolve
   and removal cancellation, and stop, driven by injected browse changes and a
   manual resolver.
+- `WakeTests.swift` -- mDNS wake query encoding checked byte-for-byte against
+  pyatv, query chunking, label limits, Wake-on-LAN magic packets and MAC
+  parsing, knock ports; and `DeviceWaker` signal rounds, address following from
+  presence events, timeout and cancellation against a fake transport.
 - `TestHelpers.swift` -- shared `Data(hex:)` / `.hex` helpers.

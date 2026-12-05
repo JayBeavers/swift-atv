@@ -20,6 +20,14 @@ Pre-1.0: minor version bumps may contain breaking changes.
   stay gone for `disappearanceDelay` (default 10 s). Cancelling the iterating
   task stops browsing.
 
+- `ATVClient.wake(_:timeout:)` wakes an Apple TV from deep sleep. Each round
+  sends unicast and multicast mDNS queries for the device's services (the same
+  bytes pyatv sends to sleeping devices), a Wake-on-LAN magic packet when the
+  MAC address is known, and TCP connection attempts to its service ports, which
+  make the Bonjour Sleep Proxy wake it. It returns the device's latest
+  configuration once a connection succeeds, following it to a new address
+  through the presence watcher, and throws `operationTimeout` otherwise.
+
 ### Fixed
 
 - Scan no longer treats AirPlay `gid` or `hg` as device identifiers. Grouped

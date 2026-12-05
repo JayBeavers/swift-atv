@@ -42,11 +42,16 @@ settings under every known device identifier and merging alias records as
 discovery data changes.
 
 Discovery resolves Bonjour TXT records with each live service, merges services
-by stable device identifiers, including Companion-only TXT identifiers, and can
+by stable device identifiers, including Companion-only TXT identifiers, or by
+any shared resolved address, and can
 optionally return scan diagnostics for non-fatal browser, resolver, or empty-TXT
 failures. Filtered and unfiltered scans include sleep-proxy discovery so
 sleeping devices can be marked with ``AppleTVConfiguration/deepSleep`` when
 Bonjour provides a usable device identifier.
+``ATVClient/watch(identifiers:protocols:disappearanceDelay:)`` keeps browsing
+and streams debounced ``PresenceEvent`` values, and
+``ATVClient/wake(_:timeout:)`` wakes a sleeping device through the Bonjour
+Sleep Proxy with a Wake-on-LAN fallback.
 
 SwiftATV requires Swift 6.3 or newer.
 

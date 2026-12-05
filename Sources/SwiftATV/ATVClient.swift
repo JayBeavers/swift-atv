@@ -264,6 +264,36 @@ public enum ATVClient {
                 disappearanceDelay: disappearanceDelay
             )
         }
+
+        /// Wake an Apple TV from deep sleep and wait until it accepts connections.
+        ///
+        /// Each round, about every two seconds, sends unicast and multicast mDNS
+        /// ANY queries for the device's service instances (with the unicast-response
+        /// bit, as pyatv queries sleeping devices), a Wake-on-LAN magic packet when
+        /// ``DeviceInfo/macAddress`` is known, and TCP connection attempts to the
+        /// device's service ports. A connection attempt to a port the Bonjour Sleep
+        /// Proxy holds for the device makes the proxy wake it, as when an iOS device
+        /// reaches a sleeping Apple TV. The call returns once one attempt connects.
+        /// A presence watcher runs meanwhile, so a device that comes back on a new
+        /// address is followed and its refreshed configuration returned.
+        ///
+        /// - Parameters:
+        ///   - configuration: The device to wake, typically one a scan marked
+        ///     ``AppleTVConfiguration/deepSleep``. Needs an address or a MAC address.
+        ///   - timeout: Seconds to keep trying. Default is 15.
+        /// - Returns: The device's latest configuration, with `deepSleep` cleared.
+        /// - Throws: ``ATVError/operationTimeout(_:)`` if the device does not wake in
+        ///   time, ``ATVError/operationCancelled(_:)`` on task cancellation, or
+        ///   ``ATVError/invalidConfig(_:)`` for an unusable configuration or timeout.
+        public static func wake(
+            _ configuration: AppleTVConfiguration,
+            timeout: TimeInterval = 15
+        ) async throws(ATVError) -> AppleTVConfiguration {
+            try await DeviceWaker(
+                transport: SocketWakeTransport(),
+                presence: { ATVScanner.watch() }
+            ).wake(configuration, timeout: timeout)
+        }
     #endif
 
     /// Connect to an Apple TV device and return protocol setup metadata.

@@ -103,6 +103,19 @@ let watcher = Task {
 watcher.cancel()
 ```
 
+A device the scan marks ``AppleTVConfiguration/deepSleep`` can be woken with
+``ATVClient/wake(_:timeout:)`` before connecting. It sends mDNS queries and TCP
+connection attempts that make the Bonjour Sleep Proxy wake the device, plus a
+Wake-on-LAN packet when the MAC address is known, and returns once the device
+accepts a connection:
+
+```swift
+var device = devices[0]
+if device.deepSleep {
+    device = try await ATVClient.wake(device)
+}
+```
+
 ## Pair with a device
 
 The first time your app talks to an Apple TV over Companion, direct MRP, or

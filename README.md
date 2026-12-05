@@ -5,6 +5,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 ## Features
 
 - **Device Discovery** -- Scan the local network for Apple TV, HomePod, and AirPlay devices using Bonjour/mDNS, including live TXT resolution, Companion-only identifiers, sleep-proxy deep-sleep discovery, and optional scan diagnostics
+- **Wake from Deep Sleep** -- `ATVClient.wake(_:)` wakes a sleeping Apple TV through the Bonjour Sleep Proxy (mDNS queries and TCP knocks) with a Wake-on-LAN fallback, and waits until it accepts connections
 - **Presence Watching** -- `ATVClient.watch()` keeps Bonjour browsing running and streams debounced `appeared`, `updated` and `disappeared` events per device
 - **Pairing** -- Full HAP SRP-6a pair-setup (PIN entry) and pair-verify over Companion, direct MRP, and AirPlay 2 links, with protocol-agnostic pairing code direction metadata and pairing results
 - **Credential Persistence** -- Pairing results can be applied directly to `ATVSettings`, and `ATVSettingsVault` stores settings by any known Apple TV identifier
@@ -138,6 +139,20 @@ for await event in ATVClient.watch() {
 ```
 
 Cancel the iterating task to stop browsing.
+
+A scan marks a sleeping Apple TV with `deepSleep`. `ATVClient.wake` wakes it the
+way an iOS device does: it queries the device's services over mDNS and opens
+TCP connections to its service ports, which makes the Bonjour Sleep Proxy wake
+it. When `deviceInfo.macAddress` is known it also sends a Wake-on-LAN magic
+packet. It repeats this about every two seconds until a connection succeeds or
+the timeout passes, following the device to a new address if it moves:
+
+```swift
+if device.deepSleep {
+    device = try await ATVClient.wake(device, timeout: 15)
+}
+let connection = try await ATVClient.connect(device)
+```
 
 ### Connect and Control
 
@@ -331,7 +346,7 @@ event. A primary or last-active protocol close still emits `connectionLost`.
 
 ```
 Sources/SwiftATV/
-├── ATVClient.swift              # Public API: scan(), scanWithDiagnostics(), watch(), ConnectOptions/Result, pair()
+├── ATVClient.swift              # Public API: scan(), scanWithDiagnostics(), watch(), wake(), ConnectOptions/Result, pair()
 ├── Constants.swift              # Enums (ATVProtocol, Capability, MediaRemoteCommand, etc.)
 ├── Errors.swift                 # ATVError, TimeoutContext, ConnectionAttemptError + wrap() factory
 ├── Interfaces.swift             # Swift protocols (all throws(ATVError))
@@ -351,7 +366,8 @@ Sources/SwiftATV/
 │   ├── Facade.swift            # FacadeAppleTV unified implementation
 │   ├── MessageDispatcher.swift # Generic actor-based pub-sub
 │   ├── Scanner.swift           # Bonjour/mDNS discovery, TXT resolution, sleep-proxy discovery
-│   └── PresenceWatcher.swift   # Continuous browse, debounced presence events
+│   ├── PresenceWatcher.swift   # Continuous browse, debounced presence events
+│   └── Wake.swift              # Deep-sleep wake: mDNS queries, TCP knocks, Wake-on-LAN
 ├── Auth/
 │   ├── HAPCredentials.swift    # Credential storage/serialization
 │   ├── SRPAuth.swift           # Ed25519/X25519 + HKDF primitives
@@ -424,7 +440,9 @@ frame AAD, Companion connection race handling, Companion RTI text-input
 binary-plist encoding/decoding, AirPlay feature/pairing parsing, HAP transport
 encryption, AirPlay DataStream MRP frame extraction, cancellation-aware
 request waiter cleanup, and presence-watcher event diffing, disappearance
-debounce and re-resolve on TXT change with injected browse results.
+debounce and re-resolve on TXT change with injected browse results, mDNS wake
+query bytes checked against pyatv, Wake-on-LAN magic packets, and wake retry,
+address-following, timeout and cancellation with a fake transport.
 
 CI runs the full suite on `macos-26` (Swift 6.3) and `swift:6.3-jammy`
 on `ubuntu-24.04`, plus a Swift 6.3 `swift format lint --strict` job on

@@ -149,7 +149,12 @@ final class ConsumerCompileTests: XCTestCase {
             let device = SwiftATV.AppleTVConfiguration(address: "192.168.1.10", name: "Living Room")
             let event = SwiftATV.PresenceEvent.updated(device, previous: device)
 
+            let wake:
+                (SwiftATV.AppleTVConfiguration, TimeInterval) async throws(SwiftATV.ATVError) ->
+                    SwiftATV.AppleTVConfiguration = ATVClient.wake
+
             _ = watch
+            _ = wake
             XCTAssertEqual(event.configuration, device)
         }
     #endif
