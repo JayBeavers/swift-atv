@@ -360,6 +360,8 @@ Every command takes the same device and output options: `--id`/`-i`
 `--request-timeout`, `--mrp-credentials`/`--airplay-credentials`/`--companion-credentials`,
 `--airplay-password`, `--settings`, `--keychain`, and `--json`. Without a
 device filter, a command connects only when the scan finds exactly one device.
+The CLI attaches every usable protocol, so each command uses the one that
+supports it.
 
 `pair` stores credentials in an `ATVSettingsVault` at
 `~/.swift-atv/settings.json`, written with mode 0600 in a 0700 directory, and
@@ -404,7 +406,8 @@ SwiftATV uses a **multi-protocol facade** architecture, routing each command to 
 ```
 
 **Relayer priority order**: by default MRP > AirPlay > Companion; connected
-facades use the `ConnectOptions.protocols` order supplied to `ATVClient.connect`.
+facades use the `ConnectOptions.protocols` order supplied to `ATVClient.connect`,
+except power, which prefers Companion as pyatv does.
 Connection setup is driven by `ConnectOptions`: by default it returns after
 the first usable protocol connects, trying direct MRP first,
 AirPlay-tunneled MRP next, then Companion. `ConnectStrategy.allAllowed`

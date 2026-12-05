@@ -57,6 +57,7 @@ struct ArgumentParsingTests {
         #expect(options.protocols == [.airPlay, .mrp])
         #expect(options.requestTimeout == 2)
         #expect(options.runtimeRequestTimeout == 2)
+        #expect(options.strategy == .allAllowed)
 
         let defaults = try parse(["playing"], as: MetadataCommands.PlayingCommand.self)
         #expect(defaults.global.connectOptions.protocols == ConnectOptions.defaultProtocolOrder)

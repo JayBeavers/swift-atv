@@ -83,6 +83,9 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Changed
 
+- The `swift-atv` CLI connects with `ConnectStrategy.allAllowed`, as pyatv
+  does, so each command finds the protocol it needs (for example `app_list`
+  over Companion on a device whose primary protocol is AirPlay-tunneled MRP).
 - `ATVScanDiagnosticKind.missingIdentifier` is removed: sleep proxies carry no
   device identifier, so nothing raises it.
 - `AppleTVDevice.keyboard` relays across protocols: it reports focused when any
@@ -96,6 +99,12 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- Power state and power commands prefer Companion whatever the connect order,
+  as pyatv's `FacadePower` does: AirPlay-tunneled MRP reported On while the
+  Apple TV slept.
+- `play_url` and `stream_file` use AirPlay or Companion HAP credentials when no
+  RAOP credentials are stored, as the MRP tunnel does. tvOS rejected the
+  transient pairing with 470 Connection Authorization Required.
 - Scan no longer merges different Apple TVs through their sleep proxies. The
   `70-35-60-63.1` prefix of a `_sleep-proxy._udp` name is proxy metrics shared
   by every Apple TV of a kind, not a device identifier; an awake TV could take

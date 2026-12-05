@@ -107,9 +107,11 @@ public struct GlobalOptions: ParsableArguments {
         return settings
     }
 
+    /// Every usable protocol is attached, as in pyatv, so each command finds the one it needs.
     public var connectOptions: ConnectOptions {
         ConnectOptions(
             protocols: protocols.isEmpty ? ConnectOptions.defaultProtocolOrder : protocols,
+            strategy: .allAllowed,
             requestTimeout: requestTimeout,
             runtimeRequestTimeout: requestTimeout
         )
