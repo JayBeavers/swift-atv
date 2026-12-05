@@ -65,6 +65,62 @@ public struct MrpSettings: Codable, Sendable, Hashable {
     }
 }
 
+// MARK: - RAOP Settings
+
+/// Audio encoding used for RAOP RTP packets.
+public enum RAOPAudioCodec: Int, Codable, Sendable, Hashable {
+    /// Raw 16-bit PCM, as pyatv sends.
+    case pcm = 0
+    /// Uncompressed Apple Lossless frames, for receivers that only accept ALAC.
+    case alac = 1
+}
+
+/// Settings for RAOP audio streaming.
+public struct RAOPSettings: Codable, Sendable, Hashable {
+    public var identifier: String?
+    public var credentials: String?
+    public var password: String?
+    public var protocolVersion: AirPlayVersion
+    /// Local UDP port for the control channel; `0` picks a free port.
+    public var controlPort: Int
+    /// Local UDP port for the timing server; `0` picks a free port.
+    public var timingPort: Int
+    public var audioCodec: RAOPAudioCodec
+
+    public init(
+        identifier: String? = nil,
+        credentials: String? = nil,
+        password: String? = nil,
+        protocolVersion: AirPlayVersion = .auto,
+        controlPort: Int = 0,
+        timingPort: Int = 0,
+        audioCodec: RAOPAudioCodec = .pcm
+    ) {
+        self.identifier = identifier
+        self.credentials = credentials
+        self.password = password
+        self.protocolVersion = protocolVersion
+        self.controlPort = controlPort
+        self.timingPort = timingPort
+        self.audioCodec = audioCodec
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case identifier, credentials, password, protocolVersion, controlPort, timingPort, audioCodec
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.identifier = try container.decodeIfPresent(String.self, forKey: .identifier)
+        self.credentials = try container.decodeIfPresent(String.self, forKey: .credentials)
+        self.password = try container.decodeIfPresent(String.self, forKey: .password)
+        self.protocolVersion = try container.decodeIfPresent(AirPlayVersion.self, forKey: .protocolVersion) ?? .auto
+        self.controlPort = try container.decodeIfPresent(Int.self, forKey: .controlPort) ?? 0
+        self.timingPort = try container.decodeIfPresent(Int.self, forKey: .timingPort) ?? 0
+        self.audioCodec = try container.decodeIfPresent(RAOPAudioCodec.self, forKey: .audioCodec) ?? .pcm
+    }
+}
+
 // MARK: - Client Identity Settings
 
 /// Local controller identity sent to Apple TV protocols.
@@ -163,15 +219,30 @@ public struct ProtocolSettings: Codable, Sendable, Hashable {
     public var airplay: AirPlaySettings
     public var companion: CompanionSettings
     public var mrp: MrpSettings
+    public var raop: RAOPSettings
 
     public init(
         airplay: AirPlaySettings = AirPlaySettings(),
         companion: CompanionSettings = CompanionSettings(),
-        mrp: MrpSettings = MrpSettings()
+        mrp: MrpSettings = MrpSettings(),
+        raop: RAOPSettings = RAOPSettings()
     ) {
         self.airplay = airplay
         self.companion = companion
         self.mrp = mrp
+        self.raop = raop
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case airplay, companion, mrp, raop
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.airplay = try container.decode(AirPlaySettings.self, forKey: .airplay)
+        self.companion = try container.decode(CompanionSettings.self, forKey: .companion)
+        self.mrp = try container.decode(MrpSettings.self, forKey: .mrp)
+        self.raop = try container.decodeIfPresent(RAOPSettings.self, forKey: .raop) ?? RAOPSettings()
     }
 }
 
@@ -211,6 +282,7 @@ public struct ATVSettings: Codable, Sendable, Hashable {
         case .airPlay: return protocols.airplay.credentials
         case .companion: return protocols.companion.credentials
         case .mrp: return protocols.mrp.credentials
+        case .raop: return protocols.raop.credentials
         }
     }
 
@@ -220,6 +292,7 @@ public struct ATVSettings: Codable, Sendable, Hashable {
         case .airPlay: protocols.airplay.credentials = credentials
         case .companion: protocols.companion.credentials = credentials
         case .mrp: protocols.mrp.credentials = credentials
+        case .raop: protocols.raop.credentials = credentials
         }
     }
 
@@ -240,6 +313,8 @@ public struct ATVSettings: Codable, Sendable, Hashable {
             protocols.companion.identifier = pairing.service.identifier
         case .mrp:
             protocols.mrp.identifier = pairing.service.identifier
+        case .raop:
+            protocols.raop.identifier = pairing.service.identifier
         }
     }
 }
@@ -403,6 +478,25 @@ extension AirPlaySettings: CustomStringConvertible, CustomDebugStringConvertible
             children: [
                 "identifier": identifier as Any, "credentials": redacted(credentials),
                 "password": redacted(password), "airPlayVersion": airPlayVersion, "mrpTunnelMode": mrpTunnelMode,
+            ]
+        )
+    }
+}
+
+extension RAOPSettings: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "RAOPSettings(identifier: \(identifier ?? "nil"), credentials: \(redacted(credentials)), "
+            + "password: \(redacted(password)), protocolVersion: \(protocolVersion), "
+            + "controlPort: \(controlPort), timingPort: \(timingPort), audioCodec: \(audioCodec))"
+    }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "identifier": identifier as Any, "credentials": redacted(credentials),
+                "password": redacted(password), "protocolVersion": protocolVersion,
+                "controlPort": controlPort, "timingPort": timingPort, "audioCodec": audioCodec,
             ]
         )
     }

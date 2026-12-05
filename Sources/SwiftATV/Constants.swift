@@ -5,12 +5,14 @@ public enum ATVProtocol: Int, Codable, Sendable, Hashable, CaseIterable, CustomS
     case mrp = 1
     case airPlay = 2
     case companion = 3
+    case raop = 4
 
     public var description: String {
         switch self {
         case .mrp: return "MRP"
         case .airPlay: return "AirPlay"
         case .companion: return "Companion"
+        case .raop: return "RAOP"
         }
     }
 }

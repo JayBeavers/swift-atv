@@ -8,6 +8,7 @@
         case mrp = "_mediaremotetv._tcp"
         case companion = "_companion-link._tcp"
         case airPlay = "_airplay._tcp"
+        case raop = "_raop._tcp"
         case deviceInfo = "_device-info._tcp"
         case sleepProxy = "_sleep-proxy._udp"
 
@@ -17,6 +18,7 @@
             case .mrp: return .mrp
             case .companion: return .companion
             case .airPlay: return .airPlay
+            case .raop: return .raop
             case .deviceInfo, .sleepProxy: return nil
             }
         }
@@ -27,6 +29,7 @@
             case .mrp: return ServiceInfo.defaultMRPPort
             case .companion: return ServiceInfo.defaultCompanionPort
             case .airPlay: return ServiceInfo.defaultAirPlayPort
+            case .raop: return ServiceInfo.defaultRAOPPort
             case .deviceInfo, .sleepProxy: return nil
             }
         }
@@ -133,7 +136,7 @@
 
         /// Service types to scan for protocol discovery.
         private static let protocolServiceTypes: [BonjourServiceType] = [
-            .mrp, .companion, .airPlay,
+            .mrp, .companion, .airPlay, .raop,
         ]
 
         /// Scan the local network for Apple TV devices.
@@ -297,7 +300,7 @@
                 let allowPairing = property(properties, keys: ["allowpairing", "AllowPairing"])
                 return allowPairing?.lowercased() == "yes" ? .optional : .disabled
 
-            case .airPlay:
+            case .airPlay, .raop:
                 return AirPlaySupport.pairingRequirement(from: properties)
             }
         }
@@ -415,15 +418,24 @@
             if service.serviceType == .sleepProxy, let identifier = sleepProxyIdentifier(from: service.name) {
                 identifiers.insert(identifier)
             }
+            if service.serviceType == .raop, let identifier = RAOPServiceName.identifier(from: service.name) {
+                identifiers.insert(identifier)
+            }
             return identifiers
         }
 
         private static func preferredIdentifier(from service: DiscoveredService) -> String? {
-            DiscoveryIdentifiers.preferred(from: service.txtRecord)
+            if service.serviceType == .raop, let identifier = RAOPServiceName.identifier(from: service.name) {
+                return identifier
+            }
+            return DiscoveryIdentifiers.preferred(from: service.txtRecord)
                 ?? (service.serviceType == .sleepProxy ? sleepProxyIdentifier(from: service.name) : nil)
         }
 
         private static func displayName(from service: DiscoveredService) -> String {
+            if service.serviceType == .raop {
+                return RAOPServiceName.displayName(from: service.name)
+            }
             guard service.serviceType == .sleepProxy else {
                 return service.name
             }

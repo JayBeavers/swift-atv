@@ -142,6 +142,8 @@ extension ServiceInfo {
     public static let defaultCompanionPort = 49153
     /// Default port for AirPlay protocol.
     public static let defaultAirPlayPort = 7000
+    /// Default port for RAOP audio streaming.
+    public static let defaultRAOPPort = 7000
 }
 
 // MARK: - Apple TV Configuration
@@ -376,6 +378,9 @@ public struct AppleTVConfiguration: Codable, Sendable, Hashable, CustomStringCon
 
         case .airPlay:
             return airPlayConnectability(service: service, settings: settings)
+
+        case .raop:
+            return ServiceConnectability(service: service, status: .connectable)
         }
     }
 

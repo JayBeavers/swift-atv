@@ -336,15 +336,35 @@ extension PushUpdater {
 // MARK: - Stream Protocol
 
 /// Interface for streaming media to the device.
+///
+/// `playURL` uses the AirPlay service; `streamFile` and `streamPCM` use the RAOP
+/// service. Each call returns when playback ends or the stream is closed.
 public protocol StreamController: Sendable {
-    func playURL(_ url: URL) async throws(ATVError)
+    /// Plays an HTTP(S) URL, or a local file served over a temporary HTTP server, starting at `position` seconds.
+    func playURL(_ url: URL, position: TimeInterval) async throws(ATVError)
+    /// Streams an audio file over RAOP; `nil` metadata is read from the file.
     func streamFile(_ fileURL: URL, metadata: MediaMetadata?) async throws(ATVError)
+    /// Streams little-endian interleaved PCM chunks over RAOP until the stream finishes.
+    func streamPCM(
+        _ frames: AsyncStream<Data>,
+        format: PCMAudioFormat,
+        metadata: MediaMetadata?
+    ) async throws(ATVError)
+    /// Stops any active stream and releases its connections.
     func close() async
 }
 
 extension StreamController {
+    public func playURL(_ url: URL) async throws(ATVError) {
+        try await playURL(url, position: 0)
+    }
+
     public func streamFile(_ fileURL: URL) async throws(ATVError) {
         try await streamFile(fileURL, metadata: nil)
+    }
+
+    public func streamPCM(_ frames: AsyncStream<Data>, format: PCMAudioFormat) async throws(ATVError) {
+        try await streamPCM(frames, format: format, metadata: nil)
     }
 }
 

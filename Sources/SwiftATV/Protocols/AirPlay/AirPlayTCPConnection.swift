@@ -94,6 +94,16 @@ internal final class AirPlayTCPConnection: @unchecked Sendable {
         }
     }
 
+    /// Local IP address of the connected socket.
+    var localIPAddress: String? {
+        lock.withLock { channel?.localAddress?.ipAddress }
+    }
+
+    /// Remote IP address of the connected socket.
+    var remoteIPAddress: String? {
+        lock.withLock { channel?.remoteAddress?.ipAddress }
+    }
+
     func enableEncryption(outputKey: Data, inputKey: Data) {
         lock.withLock {
             hapSession = HAPSession(outputKey: outputKey, inputKey: inputKey)

@@ -539,7 +539,7 @@ public enum ATVClient {
                 service: service,
                 settings: deviceSettings
             )
-        case .airPlay:
+        case .airPlay, .raop:
             return try await AirPlayPairingHandler.create(
                 config: config,
                 service: service,

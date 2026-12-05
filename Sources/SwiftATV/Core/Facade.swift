@@ -43,6 +43,7 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
     private let mediaCommandRelayer: Relayer<MediaCommandController>
     private let siriRelayer: Relayer<SiriController>
     private let gameControllerRelayer: Relayer<GameControllerInput>
+    private let streamController: DeviceStreamController
 
     // Event stream
     private var eventContinuation: AsyncStream<DeviceEvent>.Continuation?
@@ -71,6 +72,7 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         self.mediaCommandRelayer = Relayer(priorities: protocolPriority)
         self.siriRelayer = Relayer(priorities: protocolPriority)
         self.gameControllerRelayer = Relayer(priorities: protocolPriority)
+        self.streamController = DeviceStreamController(configuration: configuration, settings: settings)
     }
 
     // MARK: - AppleTVDevice
@@ -92,7 +94,7 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
     }
 
     public var stream: StreamController {
-        UnsupportedStream()
+        streamController
     }
 
     public var power: PowerController {
@@ -100,7 +102,7 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
     }
 
     public var capabilities: CapabilityProvider {
-        RelayingCapabilities(relayer: capabilityRelayer)
+        RelayingCapabilities(relayer: capabilityRelayer, supplementary: [streamController])
     }
 
     public var mediaCommands: MediaCommandController {
@@ -206,6 +208,7 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
         }
 
         unregisterAllProtocols()
+        await streamController.close()
         await companion?.close()
         for mrp in mrps {
             await mrp.close()
@@ -294,6 +297,8 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
                 return SecondaryProtocolDrain(companion, nil)
             case .mrp, .airPlay:
                 return SecondaryProtocolDrain(nil, mrpServices.removeValue(forKey: `protocol`))
+            case .raop:
+                return SecondaryProtocolDrain(nil, nil)
             }
         }
 
@@ -392,7 +397,21 @@ public final class FacadeAppleTV: @unchecked Sendable, AppleTVDevice {
             )
         case .airPlay:
             preconditionFailure("AirPlay setup is handled before credential resolution")
+        case .raop:
+            setupRAOP()
         }
+    }
+
+    /// RAOP opens no connection until streaming starts, as in pyatv.
+    private func setupRAOP() {
+        lock.withLock {
+            self.activeProtocols.insert(.raop)
+            if self.primaryProtocol == nil {
+                self.primaryProtocol = .raop
+            }
+        }
+        audioRelayer.register(streamController.raopAudio, for: .raop)
+        capabilityRelayer.register(streamController.raopCapabilities, for: .raop)
     }
 
     private func setupCompanion(
@@ -679,9 +698,11 @@ struct RelayingMediaCommands: MediaCommandController {
 
 struct RelayingCapabilities: CapabilityProvider {
     let relayer: Relayer<CapabilityProvider>
+    /// Providers consulted regardless of connected protocols, such as lazy streaming.
+    var supplementary: [CapabilityProvider] = []
 
     func capabilityInfo(_ capability: Capability) -> CapabilityInfo {
-        let infos = relayer.all.map { $0.capabilityInfo(capability) }
+        let infos = (relayer.all + supplementary).map { $0.capabilityInfo(capability) }
         return infos.max { lhs, rhs in
             lhs.state.mergeRank < rhs.state.mergeRank
         } ?? CapabilityInfo(state: .unsupported)
@@ -731,14 +752,6 @@ private struct UnsupportedPushUpdater: PushUpdater {
     var playingStream: AsyncStream<Playing> { AsyncStream { $0.finish() } }
     func start(initialDelay: Int) async throws(ATVError) { throw ATVError.notSupported("Push updates not available") }
     func stop() async {}
-}
-
-private struct UnsupportedStream: StreamController {
-    func playURL(_ url: URL) async throws(ATVError) { throw ATVError.notSupported("Streaming not available") }
-    func streamFile(_ fileURL: URL, metadata: MediaMetadata?) async throws(ATVError) {
-        throw ATVError.notSupported("Streaming not available")
-    }
-    func close() async {}
 }
 
 private struct UnsupportedPower: PowerController {

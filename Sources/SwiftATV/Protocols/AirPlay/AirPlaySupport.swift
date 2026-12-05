@@ -8,6 +8,7 @@ internal enum AirPlayProtocolVersion: Sendable {
 internal struct AirPlayFeatureFlags: OptionSet, Sendable {
     let rawValue: UInt64
 
+    static let supportsAirPlayVideoV1 = AirPlayFeatureFlags(rawValue: 1 << 0)
     static let supportsUnifiedMediaControl = AirPlayFeatureFlags(rawValue: 1 << 38)
     static let supportsSystemPairing = AirPlayFeatureFlags(rawValue: 1 << 43)
     static let supportsHKPairingAndAccessControl = AirPlayFeatureFlags(rawValue: 1 << 46)

@@ -71,8 +71,53 @@
             )
             XCTAssertEqual(
                 ATVScanner.serviceTypes(for: nil),
-                [.mrp, .companion, .airPlay, .deviceInfo, .sleepProxy]
+                [.mrp, .companion, .airPlay, .raop, .deviceInfo, .sleepProxy]
             )
+        }
+
+        func testRAOPServiceMergesWithAirPlayByMACPrefix() {
+            let services = [
+                DiscoveredService(
+                    serviceType: .airPlay,
+                    name: "Kitchen",
+                    host: "192.168.1.20",
+                    port: 7000,
+                    txtRecord: ["deviceid": "AA:BB:CC:DD:EE:FF"]
+                ),
+                DiscoveredService(
+                    serviceType: .raop,
+                    name: "AABBCCDDEEFF@Kitchen",
+                    host: "192.168.1.21",
+                    port: 7000,
+                    txtRecord: ["md": "0,1,2", "et": "0,4"]
+                ),
+            ]
+
+            let configs = ATVScanner.configurations(from: services)
+
+            XCTAssertEqual(configs.count, 1)
+            XCTAssertEqual(configs[0].service(for: .raop)?.identifier, "AA:BB:CC:DD:EE:FF")
+            XCTAssertEqual(configs[0].service(for: .raop)?.pairingRequirement, .notNeeded)
+            XCTAssertNotNil(configs[0].service(for: .airPlay))
+        }
+
+        func testRAOPOnlyDeviceUsesNameAfterAt() {
+            let services = [
+                DiscoveredService(
+                    serviceType: .raop,
+                    name: "001122334455@AirPort Express",
+                    host: "192.168.1.30",
+                    port: 5000,
+                    txtRecord: ["am": "AirPort10,115"]
+                )
+            ]
+
+            let configs = ATVScanner.configurations(from: services)
+
+            XCTAssertEqual(configs.count, 1)
+            XCTAssertEqual(configs[0].name, "AirPort Express")
+            XCTAssertEqual(configs[0].identifier, "00:11:22:33:44:55")
+            XCTAssertEqual(configs[0].service(for: .raop)?.port, 5000)
         }
 
         func testCompanionOnlyRpMRtIDProducesMainIdentifier() {
