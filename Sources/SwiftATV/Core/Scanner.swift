@@ -431,7 +431,7 @@
             return Int(trimmed, radix: 16)
         }
 
-        private struct BrowseOutput: Sendable {
+        internal struct BrowseOutput: Sendable {
             var services: [DiscoveredService]
             var diagnostics: [ATVScanDiagnostic]
         }
@@ -461,7 +461,7 @@
         }
 
         /// Mutable state shared across @Sendable NWBrowser callbacks.
-        private final class BrowseState: @unchecked Sendable {
+        internal final class BrowseState: @unchecked Sendable {
             private typealias Snapshot = (
                 browser: NWBrowser?,
                 resolvers: [NWConnection],
@@ -477,6 +477,8 @@
             var browser: NWBrowser?
             var resolvers: [ObjectIdentifier: NWConnection] = [:]
             var serviceResolvers: [ObjectIdentifier: any BonjourServiceResolving] = [:]
+            var resolving: [String: BonjourServiceType] = [:]
+            var resolved: Set<String> = []
             var continuation: CheckedContinuation<BrowseOutput, Error>?
             var timeoutTask: Task<Void, Never>?
 
@@ -526,6 +528,24 @@
                 }
             }
 
+            /// Claims `key` for resolution; false if it is already resolving or resolved.
+            func beginResolve(_ key: String, serviceType: BonjourServiceType) -> Bool {
+                lock.withLock {
+                    guard !hasResumed, resolving[key] == nil, !resolved.contains(key) else { return false }
+                    resolving[key] = serviceType
+                    return true
+                }
+            }
+
+            func endResolve(_ key: String, succeeded: Bool) {
+                lock.withLock {
+                    resolving.removeValue(forKey: key)
+                    if succeeded {
+                        resolved.insert(key)
+                    }
+                }
+            }
+
             func appendDiagnostic(_ diagnostic: ATVScanDiagnostic) {
                 lock.withLock {
                     guard !hasResumed else { return }
@@ -559,7 +579,14 @@
 
             func safeResume() {
                 let output = lock.withLock {
-                    BrowseOutput(services: discovered, diagnostics: diagnostics)
+                    let unfinished = resolving.sorted { $0.key < $1.key }.map { key, serviceType in
+                        ATVScanDiagnostic(
+                            serviceType: serviceType,
+                            kind: .resolverFailed,
+                            message: "Scan ended before \(key) resolved"
+                        )
+                    }
+                    return BrowseOutput(services: discovered, diagnostics: diagnostics + unfinished)
                 }
                 safeFinish(.success(output))
             }
@@ -684,7 +711,10 @@
                         state.lock.unlock()
 
                         for result in newResults {
+                            let key = String(describing: result.endpoint)
+                            guard state.beginResolve(key, serviceType: serviceType) else { continue }
                             Self.resolveEndpoint(result, serviceType: serviceType, browseState: state) { service in
+                                state.endResolve(key, succeeded: service != nil)
                                 state.append(service)
                             }
                         }

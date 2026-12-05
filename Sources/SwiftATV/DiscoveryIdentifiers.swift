@@ -1,12 +1,12 @@
 import Foundation
 
+/// Device-scoped Bonjour TXT identifiers. Group-scoped values such as AirPlay `gid` are excluded,
+/// because grouped devices share them.
 enum DiscoveryIdentifiers {
     private static let orderedKeys = [
         "UniqueIdentifier",
         "deviceid",
         "DACP-ID",
-        "hg",
-        "gid",
         "rpMRtID",
         "rpAD",
         "rpHN",

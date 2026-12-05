@@ -45,11 +45,11 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
   - `Constants.swift` -- All enums (`ATVProtocol`, `Capability`, `MediaRemoteCommand`, `DeviceState`, etc.)
   - `Interfaces.swift` -- Swift protocol definitions (`RemoteControl`, `CapabilityProvider`, `MediaCommandController`, `AppleTVDevice`, etc.)
   - `Configuration.swift` -- `AppleTVConfiguration`, `ServiceInfo`, pairing status, and connectability helpers
-  - `DiscoveryIdentifiers.swift` -- Bonjour TXT identifier lookup priority
+  - `DiscoveryIdentifiers.swift` -- Device-scoped Bonjour TXT identifier lookup priority (group-scoped `gid`/`hg` excluded)
   - `Errors.swift` -- `ATVError`, `TimeoutContext`, and `ConnectionAttemptError` (all public API is `throws(ATVError)`)
   - `Settings.swift` -- `ATVSettings`, `ATVSettingsVault`, local `ClientIdentitySettings`, pairing-result apply helper, and protocol-specific credential settings
   - `Support/` -- Binary codecs: OPACK, TLV8, BinaryPlistArchive, ChaCha20-Poly1305, AirPlay HAP session encryption
-  - `Core/` -- Relayer, Facade, Scanner (NWBrowser plus NetService TXT resolution, filtered/unfiltered sleep-proxy discovery, identifier-first merge, and diagnostics), MessageDispatcher
+  - `Core/` -- Relayer, Facade, Scanner (NWBrowser plus NetService TXT resolution, filtered/unfiltered sleep-proxy discovery, identifier-first merge, one resolve per endpoint, and diagnostics including resolves cut off by the scan deadline), MessageDispatcher
   - `Auth/`
     - `HAPCredentials.swift` -- Long-term key storage/serialization
     - `SRPAuth.swift` -- Ed25519/X25519/HKDF primitives
@@ -145,7 +145,8 @@ Most tests are ported from pyatv's test suite (XCTest):
 - `ScannerTests.swift` -- SwiftATV Bonjour TXT pairing requirement parsing,
   Companion identifier extraction, NetService TXT resolver path, scan timeout
   validation, diagnostics, sleep-proxy deep-sleep discovery, and
-  identifier-first scan-result merging.
+  identifier-first scan-result merging, grouped-device separation, and
+  once-per-endpoint resolve bookkeeping.
 - `SwiftATVConnectTests.swift` -- connect-path validation for requested,
   malformed-credential, deterministic first-usable priority, service-credential,
   mandatory-credential, Companion credential requirements, all-allowed strategy,

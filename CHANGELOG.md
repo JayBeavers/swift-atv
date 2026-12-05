@@ -11,6 +11,16 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- Scan no longer treats AirPlay `gid` or `hg` as device identifiers. Grouped
+  devices share these values, so two Apple TVs could merge into one
+  configuration and one would drop out of the results. They also no longer
+  appear in `AppleTVConfiguration.allIdentifiers`, so a settings vault can't
+  match one device's record to another.
+- Scan resolves each Bonjour endpoint once per browse instead of starting a new
+  resolve for every result on every browse change, and retries only after a
+  failed resolve. When the scan ends with a resolve still running, it reports
+  that endpoint as a `resolverFailed` diagnostic ("Scan ended before … resolved")
+  instead of dropping it silently.
 - Direct MRP and AirPlay-tunneled MRP match a reply to its request by
   identifier alone, as pyatv does; only identifierless crypto-pairing replies
   are matched by type. tvOS answers `GetKeyboardSession` with a

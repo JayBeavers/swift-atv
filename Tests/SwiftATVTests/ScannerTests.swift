@@ -196,6 +196,44 @@
             XCTAssertEqual(configs[0].deviceInfo.model, .gen4K)
         }
 
+        func testDevicesSharingAirPlayGroupIDStaySeparate() {
+            let services = [
+                DiscoveredService(
+                    serviceType: .airPlay,
+                    name: "Living Room",
+                    host: "192.168.1.10",
+                    port: 7000,
+                    txtRecord: ["deviceid": "AA:AA:AA:AA:AA:AA", "gid": "SHARED-GROUP", "hg": "SHARED-HOME"]
+                ),
+                DiscoveredService(
+                    serviceType: .airPlay,
+                    name: "Bedroom",
+                    host: "192.168.1.11",
+                    port: 7000,
+                    txtRecord: ["deviceid": "BB:BB:BB:BB:BB:BB", "gid": "SHARED-GROUP", "hg": "SHARED-HOME"]
+                ),
+            ]
+
+            let configs = ATVScanner.configurations(from: services)
+
+            XCTAssertEqual(configs.count, 2)
+            XCTAssertEqual(Set(configs.map(\.name)), ["Living Room", "Bedroom"])
+            XCTAssertFalse(configs[0].allIdentifiers.contains("SHARED-GROUP"))
+        }
+
+        func testBrowseStateResolvesEachEndpointOnceAndRetriesFailures() {
+            let state = ATVScanner.BrowseState()
+
+            XCTAssertTrue(state.beginResolve("Living Room", serviceType: .companion))
+            XCTAssertFalse(state.beginResolve("Living Room", serviceType: .companion))
+
+            state.endResolve("Living Room", succeeded: false)
+            XCTAssertTrue(state.beginResolve("Living Room", serviceType: .companion))
+
+            state.endResolve("Living Room", succeeded: true)
+            XCTAssertFalse(state.beginResolve("Living Room", serviceType: .companion))
+        }
+
         func testSparseDeviceInfoDoesNotEraseProtocolDeviceInfo() {
             let services = [
                 DiscoveredService(
