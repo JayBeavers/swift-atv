@@ -14,9 +14,12 @@ internal enum AirPlayStreamAuth {
     static let transientPIN = "3939"
     static let transientFlag: UInt8 = 0x10
 
-    /// Credentials pyatv's `extract_credentials` would choose for a service.
+    /// Credentials pyatv's `extract_credentials` would choose, then AirPlay and Companion HAP
+    /// credentials as the MRP tunnel uses them: tvOS accepts a Companion pairing for AirPlay.
     static func credentials(for service: ServiceInfo, settings: ATVSettings) throws(ATVError) -> HAPCredentials {
-        let serialized = settings.credentials(for: service.protocol) ?? service.credentials
+        let serialized =
+            settings.credentials(for: service.protocol) ?? service.credentials
+            ?? settings.credentials(for: .airPlay) ?? settings.credentials(for: .companion)
         if let serialized, !serialized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             do {
                 return try HAPCredentials.parse(serialized)

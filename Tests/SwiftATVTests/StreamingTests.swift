@@ -346,6 +346,16 @@ struct RTSPWireFormatTests {
         settings.setCredentials("not-valid", for: .raop)
         #expect(throws: ATVError.self) { try AirPlayStreamAuth.credentials(for: plain, settings: settings) }
     }
+
+    @Test("Streaming falls back to Companion HAP credentials")
+    func companionCredentialFallback() throws {
+        let service = ServiceInfo(protocol: .raop, port: 7000, properties: ["ft": "0x0,0x10000"])
+        var settings = ATVSettings()
+        settings.setCredentials("01:02:03:04", for: .companion)
+        #expect(try AirPlayStreamAuth.credentials(for: service, settings: settings).authenticationType == .hap)
+        settings.setCredentials("05:06:07:08", for: .airPlay)
+        #expect(try AirPlayStreamAuth.credentials(for: service, settings: settings).ltpk == Data([0x05]))
+    }
 }
 
 @Suite("AirPlay play URL")
