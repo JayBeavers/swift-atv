@@ -94,6 +94,9 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- MRP no longer crashes when a device repeats a command in `SupportedCommands`.
+  tvOS 27 sends several entries that decode as `unknown`; the last entry for a
+  command now wins, as in pyatv.
 - Scan no longer treats AirPlay `gid` or `hg` as device identifiers. Grouped
   devices share these values, so two Apple TVs could merge into one
   configuration and one would drop out of the results. They also no longer

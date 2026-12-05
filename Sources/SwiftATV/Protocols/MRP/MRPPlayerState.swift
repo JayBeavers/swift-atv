@@ -287,7 +287,8 @@ public actor MRPPlayerState {
     }
 
     private func commandMap(from commands: SupportedCommands) -> [Command: CommandInfo] {
-        Dictionary(uniqueKeysWithValues: commands.supportedCommands.map { ($0.command, $0) })
+        // tvOS repeats commands, including several decoding as `.unknown`; the last wins, as in pyatv.
+        Dictionary(commands.supportedCommands.map { ($0.command, $0) }, uniquingKeysWith: { _, last in last })
     }
 
     private func playing() -> Playing {

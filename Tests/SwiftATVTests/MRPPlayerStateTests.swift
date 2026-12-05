@@ -652,6 +652,28 @@ final class MRPPlayerStateTests: XCTestCase {
         XCTAssertEqual(playCapabilityState, .available)
     }
 
+    func testRepeatedSupportedCommandsKeepTheLastEntry() async {
+        var unknownA = CommandInfo()
+        unknownA.command = .unknown
+        var unknownB = CommandInfo()
+        unknownB.command = .unknown
+        var playDisabled = CommandInfo()
+        playDisabled.command = .play
+        playDisabled.enabled = false
+        var playEnabled = CommandInfo()
+        playEnabled.command = .play
+        playEnabled.enabled = true
+
+        var commands = SupportedCommands()
+        commands.supportedCommands = [unknownA, playDisabled, unknownB, playEnabled]
+
+        let state = MRPPlayerState()
+        await state.process(Self.setStateMessage(title: "T", artist: "A", album: "B", commands: commands))
+
+        let playCapabilityState = await state.capabilityState(for: .play)
+        XCTAssertEqual(playCapabilityState, .available)
+    }
+
     func testPausedPlaybackPositionDoesNotAdvanceFromTimestamp() async {
         let state = MRPPlayerState()
         var message = Self.setStateMessage(
