@@ -99,6 +99,11 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- `play_url` plays video on tvOS 18 and later. AirPlay 2 receivers now get the
+  URL through a remote-control stream (`insertPlayQueueItem`), with playback
+  state pushed on the event channel. tvOS accepted the old `/play` but only
+  showed a spinner, and answered `/playback-info` with 500 or 403. The start
+  position is sent as a CMTime, which tvOS honours.
 - Power state and power commands prefer Companion whatever the connect order,
   as pyatv's `FacadePower` does: AirPlay-tunneled MRP reported On while the
   Apple TV slept.

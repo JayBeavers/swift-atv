@@ -6,6 +6,7 @@ internal final class AirPlayEventChannel: @unchecked Sendable {
     private let socket: AirPlayTCPConnection
     private let requestTimeout: TimeInterval
     private let onClose: (@Sendable (Error?) -> Void)?
+    private let onRequest: (@Sendable (AirPlayHTTPRequest) -> Void)?
     private var receiveTask: Task<Void, Never>?
     private var buffer = Data()
 
@@ -16,12 +17,14 @@ internal final class AirPlayEventChannel: @unchecked Sendable {
         inputKey: Data,
         group: EventLoopGroup,
         requestTimeout: TimeInterval = defaultProtocolRequestTimeout,
-        onClose: (@Sendable (Error?) -> Void)? = nil
+        onClose: (@Sendable (Error?) -> Void)? = nil,
+        onRequest: (@Sendable (AirPlayHTTPRequest) -> Void)? = nil
     ) {
         self.socket = AirPlayTCPConnection(host: host, port: port, group: group)
         self.socket.enableEncryption(outputKey: outputKey, inputKey: inputKey)
         self.requestTimeout = requestTimeout
         self.onClose = onClose
+        self.onRequest = onRequest
     }
 
     func connect() async throws(ATVError) {
@@ -73,6 +76,7 @@ internal final class AirPlayEventChannel: @unchecked Sendable {
             }
             response += "\r\n"
             try await socket.send(Data(response.utf8))
+            onRequest?(request)
         }
     }
 }

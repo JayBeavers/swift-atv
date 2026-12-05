@@ -15,6 +15,34 @@ internal protocol RAOPStreamProtocol: AnyObject, Sendable {
     /// Builds the UDP packet for one audio payload.
     func packet(header: Data, audio: Data) throws(ATVError) -> Data
     func playURL(timingPort: Int, url: String, position: Double) async throws(ATVError) -> AirPlayHTTPResponse
+    var supportsPlayQueue: Bool { get }
+    /// Queues `url` over a remote-control stream; playback state arrives on `events`.
+    func queueURL(
+        timingPort: Int,
+        url: String,
+        position: Double,
+        events: AsyncStream<AirPlayPlaybackEvent>.Continuation
+    ) async throws(ATVError)
+}
+
+extension RAOPStreamProtocol {
+    var supportsPlayQueue: Bool { false }
+
+    func queueURL(
+        timingPort: Int,
+        url: String,
+        position: Double,
+        events: AsyncStream<AirPlayPlaybackEvent>.Continuation
+    ) async throws(ATVError) {
+        throw ATVError.notSupported("This AirPlay version has no play queue")
+    }
+}
+
+/// What the receiver reports on the event channel while a queued item plays.
+internal enum AirPlayPlaybackEvent: Equatable, Sendable {
+    case state(String)
+    case closed
+    case startTimedOut
 }
 
 /// Request bodies and headers, kept separate so tests can compare them with pyatv.
@@ -114,6 +142,50 @@ internal enum AirPlayStreamRequests {
             "streamConnectionID": Int(connectionID),
         ]
         return ["streams": [stream]]
+    }
+
+    /// Client type tvOS expects for a remote-control (`type` 130) stream.
+    static let remoteControlClientType = "A6B27562-B43A-4F2D-B75F-82391E250194"
+
+    static func remoteControlStreamBody(channelID: String, clientUUID: String) -> [String: any Sendable] {
+        let stream: [String: any Sendable] = [
+            "type": 130,
+            "controlType": 1,
+            "channelID": channelID,
+            "clientUUID": clientUUID,
+            "clientTypeUUID": remoteControlClientType,
+        ]
+        return ["streams": [stream]]
+    }
+
+    /// tvOS reads the start as a CMTime under `Start-Position` and ignores `Start-Position-Seconds`.
+    static func playQueueCommands(url: String, position: Double, itemUUID: String) -> [[String: any Sendable]] {
+        var item: [String: any Sendable] = ["uuid": itemUUID, "mediaType": "file", "Content-Location": url]
+        if position > 0 {
+            let start: [String: any Sendable] = [
+                "value": Int((position * 1000).rounded()), "timescale": 1000, "flags": 1, "epoch": 0,
+            ]
+            item["Start-Position"] = start
+        }
+        return [
+            ["type": "insertPlayQueueItem", "item": item],
+            ["type": "setProperty", "property": "actionAtItemEnd", "value": 1],
+            ["type": "setRate", "rate": 1.0],
+        ]
+    }
+
+    static func commandHeaders(sessionID: String, streamID: String) -> [String: String] {
+        ["X-Apple-ProtocolVersion": "1", "X-Apple-Session-ID": sessionID, "X-Apple-StreamID": streamID]
+    }
+
+    /// The `playbackState` name in an event-channel `/command`, whose `params.data` nests a bplist.
+    static func playbackState(fromEventBody body: Data) -> String? {
+        guard let params = RTSPSession.decodePlist(body)?["params"] as? [String: Any],
+            let data = params["data"] as? Data,
+            let event = RTSPSession.decodePlist(data),
+            event["type"] as? String == "playbackState"
+        else { return nil }
+        return event["name"] as? String
     }
 
     static let v2PostPlayRequests: [(method: String, uri: String, body: [String: any Sendable]?)] = [
@@ -222,10 +294,12 @@ internal final class AirPlayV2StreamProtocol: RAOPStreamProtocol, @unchecked Sen
     private let settings: ATVSettings
     private let group: EventLoopGroup
     private let sessionID = UUID().uuidString.lowercased()
+    private let commandSessionID = UUID().uuidString
     private let lock = NSLock()
     private var verifier: (any AirPlayKeyDeriver)?
     private var eventChannel: AirPlayEventChannel?
     private var feedbackTask: Task<Void, Never>?
+    private var playbackEvents: AsyncStream<AirPlayPlaybackEvent>.Continuation?
     private var audioKey: SymmetricKey?
     private var nonceCounter: UInt64 = 0
 
@@ -279,6 +353,7 @@ internal final class AirPlayV2StreamProtocol: RAOPStreamProtocol, @unchecked Sen
         keys: (outputKey: Data, inputKey: Data)
     ) async throws(ATVError) -> AirPlayEventChannel {
         var attempt = 0
+        let events = lock.withLock { playbackEvents }
         while true {
             let channel = AirPlayEventChannel(
                 host: rtsp.remoteIP,
@@ -286,7 +361,13 @@ internal final class AirPlayV2StreamProtocol: RAOPStreamProtocol, @unchecked Sen
                 outputKey: keys.outputKey,
                 inputKey: keys.inputKey,
                 group: group,
-                requestTimeout: rtsp.requestTimeout
+                requestTimeout: rtsp.requestTimeout,
+                onClose: { _ in events?.yield(.closed) },
+                onRequest: { request in
+                    if let state = AirPlayStreamRequests.playbackState(fromEventBody: request.body) {
+                        events?.yield(.state(state))
+                    }
+                }
             )
             do {
                 try await channel.connect()
@@ -340,6 +421,7 @@ internal final class AirPlayV2StreamProtocol: RAOPStreamProtocol, @unchecked Sen
             defer {
                 feedbackTask = nil
                 eventChannel = nil
+                playbackEvents = nil
             }
             return (feedbackTask, eventChannel)
         }
@@ -385,6 +467,47 @@ internal final class AirPlayV2StreamProtocol: RAOPStreamProtocol, @unchecked Sen
             return header + sealed.ciphertext + sealed.tag + nonceSuffix
         } catch {
             throw ATVError.wrap(error)
+        }
+    }
+
+    var supportsPlayQueue: Bool { true }
+
+    /// tvOS 18 and later answer `/play` but never start it; they play items queued this way.
+    func queueURL(
+        timingPort: Int,
+        url: String,
+        position: Double,
+        events: AsyncStream<AirPlayPlaybackEvent>.Continuation
+    ) async throws(ATVError) {
+        lock.withLock { playbackEvents = events }
+        try await setupBase(timingPort: timingPort)
+        await startFeedback()
+        try await rtsp.record()
+
+        let response = try await rtsp.setup(
+            body: .plist(
+                AirPlayStreamRequests.remoteControlStreamBody(
+                    channelID: UUID().uuidString,
+                    clientUUID: UUID().uuidString
+                )
+            )
+        )
+        guard let streams = RTSPSession.decodePlist(response.body)?["streams"] as? [[String: Any]],
+            let streamID = streams.first?["streamID"].map({ "\($0)" })
+        else {
+            throw ATVError.invalidResponse("AirPlay remote-control SETUP returned no streamID")
+        }
+        let headers = AirPlayStreamRequests.commandHeaders(sessionID: commandSessionID, streamID: streamID)
+        let itemUUID = UUID().uuidString
+        for command in AirPlayStreamRequests.playQueueCommands(url: url, position: position, itemUUID: itemUUID) {
+            let data = try RTSPSession.binaryPlist(command)
+            _ = try await rtsp.exchange(
+                "POST",
+                uri: "/command",
+                headers: headers,
+                body: .plist(["params": ["data": data] as [String: any Sendable]]),
+                protocolVersion: "HTTP/1.1"
+            )
         }
     }
 

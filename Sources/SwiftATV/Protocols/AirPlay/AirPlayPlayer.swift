@@ -9,8 +9,13 @@ internal struct AirPlayPlayer: Sendable {
     let streamProtocol: any RAOPStreamProtocol
     var retryDelay: UInt64 = 1_000_000_000
     var pollInterval: UInt64 = 1_000_000_000
+    var startTimeout: UInt64 = 30_000_000_000
 
     func play(url: String, position: Double, timingPort: Int) async throws(ATVError) {
+        if streamProtocol.supportsPlayQueue {
+            try await playQueued(url: url, position: position, timingPort: timingPort)
+            return
+        }
         var retry = 0
         while retry < Self.playRetries {
             let response = try await streamProtocol.playURL(timingPort: timingPort, url: url, position: position)
@@ -27,6 +32,41 @@ internal struct AirPlayPlayer: Sendable {
             }
         }
         throw ATVError.protocolError("AirPlay /play failed after \(Self.playRetries) retries")
+    }
+
+    private func playQueued(url: String, position: Double, timingPort: Int) async throws(ATVError) {
+        let (events, continuation) = AsyncStream.makeStream(of: AirPlayPlaybackEvent.self)
+        let timer = Task { [startTimeout] in
+            try? await Task.sleep(nanoseconds: startTimeout)
+            continuation.yield(.startTimedOut)
+        }
+        defer {
+            timer.cancel()
+            continuation.finish()
+        }
+        try await streamProtocol.queueURL(timingPort: timingPort, url: url, position: position, events: continuation)
+        try await Self.waitForQueuedMedia(events)
+    }
+
+    /// Returns when started media stops or the receiver closes; throws if it never starts.
+    static func waitForQueuedMedia(_ events: AsyncStream<AirPlayPlaybackEvent>) async throws(ATVError) {
+        var started = false
+        for await event in events {
+            switch event {
+            case .state("playing"), .state("paused"):
+                started = true
+            case .state("stopped"):
+                guard started else { throw ATVError.protocolError("AirPlay receiver stopped before the media played") }
+                return
+            case .state:
+                continue
+            case .closed:
+                guard started else { throw ATVError.connectionLost("AirPlay event channel closed before playback") }
+                return
+            case .startTimedOut:
+                guard started else { throw ATVError.protocolError("AirPlay media did not start playing") }
+            }
+        }
     }
 
     enum PlayOutcome: Equatable {

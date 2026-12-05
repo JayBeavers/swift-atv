@@ -424,7 +424,7 @@ event. A primary or last-active protocol close still emits `connectionLost`.
 |----------|---------|--------|
 | **MRP** | Media Remote Protocol: direct protobuf TCP connection with timeout-bounded setup/runtime requests, pair-setup/pair-verify, remote control, metadata, push updates, power, audio, output-device mutation, keyboard focus and text entry, Siri button and voice input, virtual game controllers | Implemented; Siri voice input and game controllers unverified on a device |
 | **Companion** | Modern control, apps, keyboard text input/focus, best-effort touch, Siri button, NoOp keepalive, timeout-bounded setup/runtime requests, full pair-setup (SRP-6a), and pair-verify | Implemented, except output-device mutation |
-| **AirPlay** | AirPlay 2 HAP pairing and MRP remote-control tunnel, including timeout-bounded HTTP/RTSP setup and MRP output-device mutation; `playURL` for URLs and local files | Tunnel and play URL implemented |
+| **AirPlay** | AirPlay 2 HAP pairing and MRP remote-control tunnel, including timeout-bounded HTTP/RTSP setup and MRP output-device mutation; `playURL` for URLs and local files (AirPlay 2 play queue, as tvOS 18+ requires) | Tunnel and play URL implemented |
 | **RAOP** | Audio streaming over RTSP/RTP: PCM or uncompressed ALAC, AirPlay 1 or AirPlay 2 encrypted audio, timing/control UDP, metadata, artwork, progress and volume | Streaming and volume implemented; no remote control or push updates |
 
 ## Project Structure
@@ -469,7 +469,7 @@ Sources/SwiftATV/
     │   ├── AirPlayChannels.swift
     │   ├── AirPlayMRPTunnelTransport.swift
     │   ├── AirPlayPairing.swift
-    │   ├── AirPlayPlayer.swift   # /play and /playback-info polling
+    │   ├── AirPlayPlayer.swift   # AirPlay 2 play queue, or AirPlay 1 /play and /playback-info polling
     │   ├── AirPlayStreamAuth.swift # HAP/transient verify for streaming
     │   └── AirPlaySupport.swift
     ├── Companion/              # Full Companion protocol implementation
@@ -565,7 +565,8 @@ methods (MRP keyboard, Siri voice-input and game-controller message
 construction, capability gating, Companion Siri, and keyboard/Siri relaying), and streaming: RAOP TXT parsing, RTP/sync/timing/
 retransmit packets, NTP conversion, PCM and ALAC framing, ANNOUNCE SDP, DMAP
 metadata, RTSP requests and digest auth, AirPlay 2 audio packet encryption,
-`/play` bodies and status handling, `/playback-info` parsing, WAV parsing, and
+`/play` bodies and status handling, `/playback-info` parsing, play-queue
+commands and playback-state events, WAV parsing, and
 the local file server with byte ranges.
 
 **`swift-atv` tool** (Swift Testing, `SwiftATVCLITests`) — argument parsing

@@ -80,7 +80,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 |----------|--------|-------|
 | Companion | Implemented | Timeout-bounded connection/setup, pair-setup (SRP-6a), pair-verify, NoOp keepalive, remote, apps, users, selected media commands, event-backed power/audio/media-control/keyboard state, best-effort touch with setup diagnostics, Siri button, connection-lost events, Bonjour identifiers/metadata. Output-device mutation is intentionally MRP/AirPlay-tunneled MRP only |
 | MRP | Implemented | Timeout-bounded direct TCP/protobuf connection plus AirPlay 2 DataStream tunnel transport, pair-setup, pair-verify for direct MRP, remote, broad MediaRemote command query/send, actively refreshed metadata, push, power, audio, output-device state/mutation, keyboard focus/text entry, Siri button and voice input, virtual game controllers (voice input and game controllers unverified on a device), optional setup diagnostics, connection-lost events |
-| AirPlay | Implemented | AirPlay 2 HAP pair-setup, pair-verify, encrypted control/event/data channels, timeout-bounded HTTP/RTSP setup, MRP tunneling including output-device mutation, and `playURL` over AirPlay 1/2 |
+| AirPlay | Implemented | AirPlay 2 HAP pair-setup, pair-verify, encrypted control/event/data channels, timeout-bounded HTTP/RTSP setup, MRP tunneling including output-device mutation, and `playURL` over AirPlay 1 `/play` or the AirPlay 2 remote-control play queue (`insertPlayQueueItem`, state pushed on the event channel), which tvOS 18+ requires |
 | RAOP | Streaming | `_raop._tcp` discovery, file and PCM audio streaming (PCM or uncompressed ALAC, AirPlay 1 or 2), metadata, volume. No remote control, metadata or push updates; not in the default connect order |
 
 ## Code Conventions
@@ -225,7 +225,7 @@ frameworks coexist in the same target. Current Swift Testing suites:
 - `StreamingTests.swift` -- RAOP parsers and FIFO (pyatv `test_parsers.py`,
   `test_fifo.py`), RTP/sync/timing/retransmit packets, NTP conversion, PCM/ALAC
   framing, ANNOUNCE SDP, DMAP, RTSP digest, AirPlay 2 audio encryption, `/play`
-  bodies and retries, WAV parsing, local file server, and stream facade wiring.
+  bodies and retries, play-queue commands and queued playback state, WAV parsing, local file server, and stream facade wiring.
 - `TestHelpers.swift` -- shared `Data(hex:)` / `.hex` helpers.
 
 `Tests/SwiftATVCLITests/` (Swift Testing) covers the `swift-atv` tool without a

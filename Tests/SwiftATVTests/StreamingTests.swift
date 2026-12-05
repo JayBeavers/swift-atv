@@ -391,6 +391,61 @@ struct AirPlayPlayURLTests {
         #expect(AirPlayStreamRequests.v2PlayHeaders(sessionID: "s")["X-Apple-Stream-ID"] == "1")
     }
 
+    @Test("Remote-control stream SETUP asks for a type 130 stream")
+    func remoteControlStream() {
+        let streams = AirPlayStreamRequests.remoteControlStreamBody(channelID: "C", clientUUID: "U")["streams"]
+        let stream = (streams as? [[String: any Sendable]])?.first
+        #expect(stream?["type"] as? Int == 130)
+        #expect(stream?["controlType"] as? Int == 1)
+        #expect(stream?["clientTypeUUID"] as? String == "A6B27562-B43A-4F2D-B75F-82391E250194")
+    }
+
+    @Test("Play-queue commands queue the URL with a CMTime start, then play")
+    func playQueueCommands() {
+        let commands = AirPlayStreamRequests.playQueueCommands(url: "http://a/b.mp4", position: 1.5, itemUUID: "I")
+        #expect(commands.map { $0["type"] as? String } == ["insertPlayQueueItem", "setProperty", "setRate"])
+        let item = commands[0]["item"] as? [String: any Sendable]
+        #expect(item?["Content-Location"] as? String == "http://a/b.mp4")
+        let start = item?["Start-Position"] as? [String: any Sendable]
+        #expect(start?["value"] as? Int == 1500)
+        #expect(start?["timescale"] as? Int == 1000)
+        #expect(start?["flags"] as? Int == 1)
+        let noStart = AirPlayStreamRequests.playQueueCommands(url: "u", position: 0, itemUUID: "I")
+        #expect((noStart[0]["item"] as? [String: any Sendable])?["Start-Position"] == nil)
+    }
+
+    @Test("Event-channel commands decode the nested playbackState")
+    func playbackStateEvent() throws {
+        let nested = try RTSPSession.binaryPlist(["type": "playbackState", "name": "playing"])
+        let body = try RTSPSession.binaryPlist(["params": ["data": nested]])
+        #expect(AirPlayStreamRequests.playbackState(fromEventBody: body) == "playing")
+        let other = try RTSPSession.binaryPlist(["params": ["data": try RTSPSession.binaryPlist(["type": "x"])]])
+        #expect(AirPlayStreamRequests.playbackState(fromEventBody: other) == nil)
+        #expect(AirPlayStreamRequests.playbackState(fromEventBody: Data()) == nil)
+    }
+
+    @Test("Queued playback ends when started media stops or the channel closes")
+    func queuedPlaybackEnds() async throws {
+        for end in [AirPlayPlaybackEvent.state("stopped"), .closed, .startTimedOut] {
+            let (events, continuation) = AsyncStream.makeStream(of: AirPlayPlaybackEvent.self)
+            continuation.yield(.state("loading"))
+            continuation.yield(.state("playing"))
+            continuation.yield(end)
+            if end == .startTimedOut { continuation.finish() }
+            try await AirPlayPlayer.waitForQueuedMedia(events)
+        }
+    }
+
+    @Test("Queued playback fails when media never starts")
+    func queuedPlaybackNeverStarts() async {
+        for end in [AirPlayPlaybackEvent.state("stopped"), .closed, .startTimedOut] {
+            let (events, continuation) = AsyncStream.makeStream(of: AirPlayPlaybackEvent.self)
+            continuation.yield(.state("loading"))
+            continuation.yield(end)
+            await #expect(throws: ATVError.self) { try await AirPlayPlayer.waitForQueuedMedia(events) }
+        }
+    }
+
     @Test("AirPlay 2 follow-up requests start playback at rate 1")
     func v2PostPlay() {
         let uris = AirPlayStreamRequests.v2PostPlayRequests.map(\.uri)
