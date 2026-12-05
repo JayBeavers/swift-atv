@@ -17,6 +17,9 @@ public struct SwiftATVCommand: AsyncParsableCommand {
         KeyboardCommands.group,
         PushCommands.group,
         DeviceCommands.group,
+        StreamCommands.group,
+        PresenceCommands.group,
+        InputCommands.group,
     ]
 
     public static let configuration = CommandConfiguration(

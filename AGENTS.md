@@ -70,7 +70,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
   - `GlobalOptions.swift` -- Shared device-selection/credential/output options, `DeviceSelector`, and the `DeviceCommand` protocol (scan, load stored settings, connect, run, close, report errors)
   - `SettingsStore.swift` -- `ATVSettingsVault` persistence: `~/.swift-atv/settings.json` written 0600 via temp file + rename, or a macOS Keychain generic-password item (`--keychain`)
   - `Output.swift` / `Formatting.swift` -- Insertion-ordered `JSONValue`, the `atvscript`-style `Reporter` envelope (`result`, `datetime`, fields), and snake_case renderings of SwiftATV values
-  - `Commands/` -- Discovery (scan/pair), Remote, Metadata, MediaCommand, Power, Audio, App (apps + accounts), Keyboard, Push, Device
+  - `Commands/` -- Discovery (scan/pair), Remote, Metadata, MediaCommand, Power, Audio, App (apps + accounts), Keyboard, Push, Device, Stream (play_url/stream_file), Presence (watch/wake), Input (siri/voice_input/gamepad)
 - `Sources/SwiftATVTool/` -- `swift-atv` executable entry point (`@main extension SwiftATVCommand`)
 - `Tests/SwiftATVTests/` -- Test suite (XCTest ported from pyatv + Swift Testing for new features)
 
@@ -232,9 +232,9 @@ frameworks coexist in the same target. Current Swift Testing suites:
 device:
 - `ArgumentParsingTests.swift` -- every command group parses, kebab aliases,
   option validation, connect order, credential overrides, unique command names,
-  and remote-button dispatch against a recording `RemoteControl`.
+  streaming/presence/input options and gamepad button states, and remote-button dispatch against a recording `RemoteControl`.
 - `OutputFormattingTests.swift` -- ordered JSON rendering and escaping, the
-  `atvscript` envelope and error codes, `playing`/scan/capability shapes, and
-  push-update lines.
+  `atvscript` envelope and error codes, `playing`/scan/capability shapes,
+  push-update lines, and presence-event lines.
 - `SettingsStoreTests.swift` -- 0600 file vault round-trip and permission
   tightening, corrupt-file errors, and device selection.

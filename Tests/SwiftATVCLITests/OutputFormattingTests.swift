@@ -152,6 +152,23 @@ struct OutputFormattingTests {
         #expect(!PushEvent.finished.isFailure)
     }
 
+    #if canImport(Network)
+        @Test func presenceEventsCarryEventNameAndDevice() throws {
+            let config = AppleTVConfiguration(
+                address: "10.0.10.81",
+                name: "Den",
+                services: [ServiceInfo(protocol: .companion, port: 49153, identifier: "DEN-ID")]
+            )
+            let (reporter, lines) = reporter(json: true)
+            reporter.report(PresenceEvent.appeared(config))
+            reporter.report(PresenceEvent.disappeared(config))
+            let parsed = try lines.all.map(object)
+            #expect(parsed.map { $0["event"] as? String } == ["appeared", "disappeared"])
+            #expect((parsed[0]["device"] as? [String: Any])?["identifier"] as? String == "DEN-ID")
+            #expect(PresenceEvent.updated(config, previous: config).text == "updated: Den (10.0.10.81)")
+        }
+    #endif
+
     @Test func artworkExtensionFollowsMimetype() {
         #expect(MetadataCommands.ArtworkSave.fileExtension(for: "image/jpeg") == "jpg")
         #expect(MetadataCommands.ArtworkSave.fileExtension(for: "image/PNG") == "png")

@@ -29,7 +29,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 - **Broad Media Commands** -- Query and send supported MediaRemote commands through `mediaCommands`
 - **Typed throws** -- Every public method is `async throws(ATVError)` so you get exhaustive error matching, including structured timeout context
 - **Streaming** -- Play URLs and local files over AirPlay, and stream audio files or raw PCM over RAOP (PCM or ALAC, AirPlay 1 or 2) with metadata, artwork, progress and volume
-- **Command-Line Tool** -- `swift-atv`, modelled on pyatv's `atvremote` and `atvscript`: scan, pair, remote control, metadata, power, audio, apps, accounts, keyboard, and push updates, with `atvscript`-style JSON output and a file or Keychain credential vault
+- **Command-Line Tool** -- `swift-atv`, modelled on pyatv's `atvremote` and `atvscript`: scan, pair, remote control, metadata, power, audio, apps, accounts, keyboard, push updates, streaming, presence watching, wake, Siri, and game controllers, with `atvscript`-style JSON output and a file or Keychain credential vault
 - **Multi-Protocol** -- Unified facade across direct MRP, AirPlay-tunneled MRP, and Companion, including Companion-derived AirPlay tunnel attempts for Apple TV discoveries with only Companion advertised
 
 ## Requirements
@@ -332,6 +332,11 @@ swift-atv remote --name "Living Room" up up select
 swift-atv remote --id 6D797FD3-3538-427E-A47B-A32FC6CF3A69 home --action double
 swift-atv playing --name "Living Room" --json
 swift-atv push_updates --name "Living Room" --json
+swift-atv play_url --name "Living Room" https://example.com/movie.mp4
+swift-atv stream_file --name "Living Room" ~/Music/song.m4a
+swift-atv watch --json                          # appeared/updated/disappeared until ENTER
+swift-atv wake --name "Living Room"
+swift-atv gamepad --name "Living Room" a up up
 ```
 
 | Group | Commands |
@@ -346,10 +351,13 @@ swift-atv push_updates --name "Living Room" --json
 | Keyboard | `focus_state`, `text_get`, `text_set`, `text_append`, `text_clear` |
 | Push updates | `push_updates` |
 | Device | `device_info`, `features` |
+| Streaming | `play_url <url\|path>`, `stream_file <path\|->` (`-` reads raw PCM from stdin; `--sample-rate`, `--channels`, `--bytes-per-channel`, `--title`, `--artist`, `--album`, `--artwork`) |
+| Presence | `watch`, `wake` |
+| Siri and game controllers | `siri`, `voice_input <path\|->` (16 kHz mono 16-bit PCM), `gamepad <button>...` (`--profile micro\|extended`, `--hold`) |
 
 Every command takes the same device and output options: `--id`/`-i`
 (repeatable or comma-separated), `--name`, `--address`, `--protocol`
-(repeatable; sets the connect order, or the protocol to pair), `--scan-timeout`,
+(`mrp`, `airplay`, `companion`, `raop`; repeatable; sets the connect order, or the protocol to pair), `--scan-timeout`,
 `--request-timeout`, `--mrp-credentials`/`--airplay-credentials`/`--companion-credentials`,
 `--airplay-password`, `--settings`, `--keychain`, and `--json`. Without a
 device filter, a command connects only when the scan finds exactly one device.

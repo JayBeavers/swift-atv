@@ -72,6 +72,12 @@ Pre-1.0: minor version bumps may contain breaking changes.
   per result. Credentials are kept in an `ATVSettingsVault` at
   `~/.swift-atv/settings.json` (mode 0600), or in the macOS Keychain with
   `--keychain`. Commands live one group per file in `Sources/SwiftATVCLI/Commands`.
+- `swift-atv` streaming, presence and input commands: `play_url` (URL or local
+  file, with `--position`), `stream_file` (audio file, or raw PCM from stdin
+  with `-`, plus metadata), `watch` (presence events until ENTER), `wake`,
+  `siri` (button action), `voice_input` (16 kHz mono PCM from a file or stdin),
+  and `gamepad` (press buttons on a virtual micro or extended controller).
+  `--protocol raop` is accepted.
 - Dependency on `apple/swift-argument-parser` for the command-line tool only;
   the `SwiftATV` library product does not link it.
 

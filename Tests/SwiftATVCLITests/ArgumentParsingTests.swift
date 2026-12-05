@@ -135,6 +135,70 @@ struct ArgumentParsingTests {
         }
         #expect(Set(names).count == names.count)
     }
+
+    @Test func streamCommandsParseURLsPathsAndPCMFormat() throws {
+        let play = try parse(
+            ["play_url", "https://example.com/a.mp4", "--position", "12.5"], as: StreamCommands.PlayURL.self)
+        #expect(play.position == 12.5)
+        #expect(mediaURL(from: play.url).scheme == "https")
+        #expect(mediaURL(from: "~/Movies/a.mp4").isFileURL)
+        #expect(mediaURL(from: "/tmp/a.mp4").path == "/tmp/a.mp4")
+        #expect(throws: (any Error).self) { try SwiftATVCommand.parseAsRoot(["play-url", "x", "--position", "-1"]) }
+
+        let stream = try parse(
+            ["stream-file", "-", "--sample-rate", "48000", "--title", "Song"], as: StreamCommands.StreamFile.self)
+        #expect(stream.path == "-")
+        #expect(stream.sampleRate == 48_000)
+        #expect(try stream.mediaMetadata()?.title == "Song")
+        let bare = try parse(["stream_file", "song.m4a"], as: StreamCommands.StreamFile.self)
+        #expect(try bare.mediaMetadata() == nil)
+    }
+
+    @Test func presenceCommandsParseTimeouts() throws {
+        let watch = try parse(["watch", "--disappearance-delay", "3", "--json"], as: PresenceCommands.Watch.self)
+        #expect(watch.disappearanceDelay == 3)
+        let wake = try parse(["wake", "--name", "Den", "--timeout", "30"], as: PresenceCommands.Wake.self)
+        #expect(wake.timeout == 30)
+        #expect(throws: (any Error).self) { try SwiftATVCommand.parseAsRoot(["wake", "--timeout", "0"]) }
+    }
+
+    @Test func inputCommandsParseActionsButtonsAndProfiles() throws {
+        let siri = try parse(["siri"], as: InputCommands.Siri.self)
+        #expect(siri.action == .hold)
+        let voice = try parse(["voice-input", "-"], as: InputCommands.VoiceInput.self)
+        #expect(voice.path == "-")
+
+        let pad = try parse(["gamepad", "a", "up", "r2", "--hold", "0.2"], as: InputCommands.Gamepad.self)
+        #expect(pad.buttons == [.a, .up, .r2])
+        #expect(pad.profile == .extendedGamepad)
+        #expect(throws: (any Error).self) {
+            try SwiftATVCommand.parseAsRoot(["gamepad", "b", "--profile", "micro"])
+        }
+        #expect(throws: (any Error).self) { try SwiftATVCommand.parseAsRoot(["gamepad"]) }
+        #expect(ATVProtocol(argument: "RAOP") == .raop)
+    }
+
+    @Test func gamepadButtonsPressOnlyTheirOwnControl() {
+        #expect(GamepadButton.a.pressedState.buttonA == 1)
+        #expect(GamepadButton.down.pressedState.dpadY == -1)
+        #expect(GamepadButton.left.pressedState.dpadX == -1)
+        #expect(GamepadButton.r2.pressedState.rightTrigger == 1)
+        for button in GamepadButton.allCases {
+            var state = button.pressedState
+            state.buttonA = 0
+            state.buttonB = 0
+            state.buttonX = 0
+            state.buttonY = 0
+            state.buttonMenu = 0
+            state.dpadX = 0
+            state.dpadY = 0
+            state.leftShoulder = 0
+            state.rightShoulder = 0
+            state.leftTrigger = 0
+            state.rightTrigger = 0
+            #expect(state == GameControllerState())
+        }
+    }
 }
 
 @Suite("Remote buttons")

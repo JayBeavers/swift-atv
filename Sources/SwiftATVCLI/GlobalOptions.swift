@@ -8,11 +8,12 @@ extension ATVProtocol: ExpressibleByArgument {
         case "mrp": self = .mrp
         case "airplay": self = .airPlay
         case "companion": self = .companion
+        case "raop": self = .raop
         default: return nil
         }
     }
 
-    public static var allValueStrings: [String] { ["mrp", "airplay", "companion"] }
+    public static var allValueStrings: [String] { ["mrp", "airplay", "companion", "raop"] }
 }
 
 /// Device selection, credentials, storage and output options shared by every command.
