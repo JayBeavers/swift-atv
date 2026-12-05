@@ -110,23 +110,28 @@
             #expect(previous.service(for: .companion) != nil)
         }
 
-        @Test func sleepProxyRecordMarksDeepSleep() throws {
+        @Test func portZeroResolveMarksDeepSleep() throws {
             var tracker = PresenceTracker(disappearanceDelay: 10)
             _ = tracker.update(key: "mrp", service: mrp(), now: 0)
-            let sleepProxy = DiscoveredService(
-                serviceType: .sleepProxy,
-                name: "70-35-60-63.1 Living Room",
-                host: "192.168.1.10",
-                port: 0,
-                txtRecord: [:]
-            )
-            let events = tracker.update(key: "sleep", service: sleepProxy, now: 1)
+            let asleep = DiscoveredService(
+                serviceType: .mrp, name: "Living Room", host: "192.168.1.10", port: 0,
+                txtRecord: ["UniqueIdentifier": "atv-1"])
+            let events = tracker.update(key: "mrp", service: asleep, now: 1)
             guard case .updated(let current, let previous) = try #require(events.first) else {
                 Issue.record("expected updated")
                 return
             }
             #expect(current.deepSleep)
             #expect(!previous.deepSleep)
+        }
+
+        @Test func sleepProxyRecordAloneChangesNothing() {
+            var tracker = PresenceTracker(disappearanceDelay: 10)
+            _ = tracker.update(key: "mrp", service: mrp(), now: 0)
+            let sleepProxy = DiscoveredService(
+                serviceType: .sleepProxy, name: "70-35-60-63.1 Living Room", host: "192.168.1.10", port: 0,
+                txtRecord: [:])
+            #expect(tracker.update(key: "sleep", service: sleepProxy, now: 1).isEmpty)
         }
 
         @Test func servicesOnDifferentAddressFamiliesStayOneDevice() {

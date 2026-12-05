@@ -83,6 +83,8 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Changed
 
+- `ATVScanDiagnosticKind.missingIdentifier` is removed: sleep proxies carry no
+  device identifier, so nothing raises it.
 - `AppleTVDevice.keyboard` relays across protocols: it reports focused when any
   protocol does, sends text through the protocol reporting a focused field
   first, and falls through on `.notSupported` or `.invalidState`.
@@ -94,6 +96,20 @@ Pre-1.0: minor version bumps may contain breaking changes.
 
 ### Fixed
 
+- Scan no longer merges different Apple TVs through their sleep proxies. The
+  `70-35-60-63.1` prefix of a `_sleep-proxy._udp` name is proxy metrics shared
+  by every Apple TV of a kind, not a device identifier; an awake TV could take
+  another's services, name, port and model.
+- An awake Apple TV is no longer reported in deep sleep because it advertises a
+  sleep proxy. As in pyatv, `deepSleep` now means every protocol service reports
+  port 0.
+- Scan drops configurations with no protocol service, such as a bare sleep
+  proxy or `_device-info._tcp` record, and no longer reports empty TXT records
+  for sleep proxies, whose TXT is always empty.
+- Companion TXT `rpMac` (a flag) and `rpVr` (the Rapport version) are no longer
+  read as the MAC address and OS version; only `rpMd` is used, as in pyatv.
+  `DeviceInfo.operatingSystem` is inferred from the model when TXT names no OS,
+  through the new `DeviceInfo.operatingSystem(for:)`.
 - MRP no longer crashes when a device repeats a command in `SupportedCommands`.
   tvOS 27 sends several entries that decode as `unknown`; the last entry for a
   command now wins, as in pyatv.

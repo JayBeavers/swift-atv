@@ -37,7 +37,7 @@ The package uses `swift-tools-version: 6.3` with Swift 6 language mode (`swiftLa
 - **Media commands**: `MediaCommandController` exposes broad MediaRemote command discovery and sending. Direct MRP maps `SupportedCommands` into `MediaCommandInfo`; commands requiring unmodeled queue/session/language payloads stay unsupported.
 - **Presence watching**: `ATVClient.watch` (`Core/PresenceWatcher.swift`) keeps one `NWBrowser` per service type running. `PresenceWatcher` resolves each endpoint once (again on TXT change, superseding the older resolve), and `PresenceTracker` merges the live services with `ATVScanner.mergedDevices` and diffs snapshots into `appeared`/`updated`/`disappeared`. A removed endpoint still counts until `disappearanceDelay` passes, so flapping removals are silent. Scan keeps its own fixed-window browse; both share the resolver and merge.
 - **Wake**: `ATVClient.wake` (`Core/Wake.swift`) runs `DeviceWaker` rounds about every 2 s: unicast and multicast mDNS ANY queries with the QU bit for the device's service instances plus `_sleep-proxy._udp` (byte-identical to pyatv's `create_service_queries`), a Wake-on-LAN magic packet (broadcast and directed, port 9) when `deviceInfo.macAddress` is known, then TCP knocks on the advertised ports plus pyatv's knock ports. A knock that connects means awake; a SYN to a proxied port is what makes the Sleep Proxy wake the device. A presence watcher follows the device to a new address. `WakeTransport` is injected so tests send nothing.
-- **Diagnostic discovery**: `ATVClient.scanWithDiagnostics` preserves discovered devices while exposing non-fatal Bonjour browser/resolver failures and empty TXT records. Filtered and unfiltered scans include `_sleep-proxy._udp` and mark matching configurations `deepSleep`.
+- **Diagnostic discovery**: `ATVClient.scanWithDiagnostics` preserves discovered devices while exposing non-fatal Bonjour browser/resolver failures and empty TXT records. A device is `deepSleep` when every protocol service reports port 0, as in pyatv. `_sleep-proxy._udp` instances only name a device: their `TT-SS-PP-FF.F` prefix is proxy metrics shared by every Apple TV of a kind, never an identifier, and an awake Apple TV advertises one as a proxy server. Configurations with no protocol service are dropped. Companion TXT contributes only the `rpMd` model; the OS is inferred from the model when no TXT names it.
 - **Structured timeouts**: `ATVError.operationTimeout` carries `TimeoutContext` with protocol, operation, request identifier, and duration.
 - **Actor-based concurrency**: `MessageDispatcher` uses Swift actors for thread-safe pub-sub messaging
 - **Async/await throughout**: All I/O and protocol communication is async
@@ -150,7 +150,7 @@ Most tests are ported from pyatv's test suite (XCTest):
 - `ChaCha20Tests` <- `tests/support/test_chacha20.py` plus generic
   `nonceLength` validation coverage.
 - `DeviceInfoTests` <- `tests/support/test_device_info.py` plus Companion TXT
-  model/version metadata coverage.
+  model-only parsing and model-based OS inference.
 - `CompanionTests` <- `tests/protocols/companion/test_companion.py`
 - `CompanionServiceTests.swift` -- Companion setup resilience when optional
   `_sessionStart` / `_touchStart` requests time out or `_sessionStart` is
@@ -159,8 +159,8 @@ Most tests are ported from pyatv's test suite (XCTest):
   session/touch/event teardown on close, plus Companion NoOp keepalive.
 - `ScannerTests.swift` -- SwiftATV Bonjour TXT pairing requirement parsing,
   Companion identifier extraction, NetService TXT resolver path, scan timeout
-  validation, diagnostics, sleep-proxy deep-sleep discovery, and
-  identifier-first scan-result merging, grouped-device separation,
+  validation, diagnostics, port-0 deep sleep, sleep proxies that neither mark
+  deep sleep nor merge devices, identifier-first scan-result merging, grouped-device separation,
   any-shared-address merging across address families, and
   once-per-endpoint resolve bookkeeping.
 - `SwiftATVConnectTests.swift` -- connect-path validation for requested,

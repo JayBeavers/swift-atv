@@ -62,10 +62,9 @@ You can narrow the scan to specific protocols or device identifiers to avoid
 paying for protocol probes you don't need. Identifier filtering matches any
 identifier reported by the device's services, not just the preferred display
 identifier. Companion-only discoveries use the stable Companion TXT identifiers
-reported by `_companion-link._tcp`. Filtered and unfiltered scans also include
-`_sleep-proxy._udp`, which can mark configurations as
-``AppleTVConfiguration/deepSleep`` when the sleep-proxy service name carries a
-matching device identifier:
+reported by `_companion-link._tcp`. As in pyatv, a configuration is marked
+``AppleTVConfiguration/deepSleep`` when every protocol service it advertises
+reports port 0:
 
 ```swift
 let companionOnly = try await ATVClient.scan(

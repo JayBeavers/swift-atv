@@ -87,8 +87,6 @@
         case resolverFailed
         /// A service resolved successfully but did not include a TXT record.
         case emptyTXTRecord
-        /// A sleep-proxy service resolved without a usable device identifier.
-        case missingIdentifier
     }
 
     /// Non-fatal diagnostic emitted while scanning for Bonjour services.
@@ -249,7 +247,16 @@
             for service in services {
                 merge(service, into: &devices)
             }
-            return devices
+            // As in pyatv: only protocol services make a device, and it sleeps when every port is 0.
+            return devices.filter { !$0.configuration.services.isEmpty }.map { device in
+                var device = device
+                device.configuration.deepSleep = device.configuration.services.allSatisfy { $0.port == 0 }
+                if device.configuration.deviceInfo.operatingSystem == .unknown {
+                    device.configuration.deviceInfo.operatingSystem = DeviceInfo.operatingSystem(
+                        for: device.configuration.deviceInfo.model)
+                }
+                return device
+            }
         }
 
         internal static func scanResult(
@@ -257,17 +264,6 @@
             diagnostics: [ATVScanDiagnostic],
             identifiers: Set<String>? = nil
         ) -> ATVScanResult {
-            var diagnostics = diagnostics
-            for service in services
-            where service.serviceType == .sleepProxy && serviceIdentifiers(from: service).isEmpty {
-                diagnostics.append(
-                    ATVScanDiagnostic(
-                        serviceType: .sleepProxy,
-                        kind: .missingIdentifier,
-                        message: "Resolved sleep proxy \(service.name) without a usable identifier"
-                    )
-                )
-            }
             var results = Self.configurations(from: services)
 
             if let identifiers {
@@ -351,7 +347,6 @@
             if target.identifier == nil {
                 target.identifier = source.identifier
             }
-            target.deepSleep = target.deepSleep || source.deepSleep
             mergeDeviceInfo(source.deviceInfo, into: &target.deviceInfo)
             for service in source.services {
                 target.addService(service)
@@ -373,7 +368,6 @@
             }
 
             if service.serviceType == .sleepProxy {
-                config.deepSleep = true
                 return
             }
 
@@ -415,9 +409,6 @@
 
         private static func serviceIdentifiers(from service: DiscoveredService) -> Set<String> {
             var identifiers = DiscoveryIdentifiers.all(from: service.txtRecord)
-            if service.serviceType == .sleepProxy, let identifier = sleepProxyIdentifier(from: service.name) {
-                identifiers.insert(identifier)
-            }
             if service.serviceType == .raop, let identifier = RAOPServiceName.identifier(from: service.name) {
                 identifiers.insert(identifier)
             }
@@ -429,7 +420,6 @@
                 return identifier
             }
             return DiscoveryIdentifiers.preferred(from: service.txtRecord)
-                ?? (service.serviceType == .sleepProxy ? sleepProxyIdentifier(from: service.name) : nil)
         }
 
         private static func displayName(from service: DiscoveredService) -> String {
@@ -444,15 +434,6 @@
                 return service.name
             }
             return String(parts[1])
-        }
-
-        private static func sleepProxyIdentifier(from name: String) -> String? {
-            let parts = name.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-            guard parts.count == 2, let raw = parts.first else {
-                return nil
-            }
-            let identifier = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            return identifier.isEmpty ? nil : identifier
         }
 
         private static func property(_ properties: [String: String], keys: [String]) -> String? {
@@ -861,7 +842,7 @@
                         txtRecord: txtRecord
                     )
                     var diagnostics: [ATVScanDiagnostic] = []
-                    if txtRecord.isEmpty {
+                    if txtRecord.isEmpty && serviceType != .sleepProxy {
                         diagnostics.append(
                             ATVScanDiagnostic(
                                 serviceType: serviceType,

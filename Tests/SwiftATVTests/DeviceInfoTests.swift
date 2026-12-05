@@ -127,23 +127,28 @@ final class DeviceInfoTests: XCTestCase {
         XCTAssertEqual(info.operatingSystem, .tvOS)
     }
 
-    func testFromPropertiesCompanionModelAndVersion() {
+    func testFromPropertiesCompanionReadsOnlyTheModel() {
         let props = [
             "rpMd": "AppleTV11,1",
             "rpVr": "715.2",
+            "rpMac": "2",
         ]
 
         let info = DeviceInfo.fromProperties(props)
 
         XCTAssertEqual(info.model, .gen4K2)
         XCTAssertEqual(info.modelString, "AppleTV11,1")
-        XCTAssertEqual(info.version, "715.2")
+        XCTAssertEqual(info.operatingSystem, .tvOS)
+        XCTAssertNil(info.version)
+        XCTAssertNil(info.macAddress)
     }
 
-    func testFromPropertiesCompanionMacAddress() {
-        let info = DeviceInfo.fromProperties(["rpMac": "aabbccddeeff"])
-
-        XCTAssertEqual(info.macAddress, "aabbccddeeff")
+    func testOperatingSystemFollowsModelWhenUnset() {
+        XCTAssertEqual(DeviceInfo.operatingSystem(for: .gen4K3), .tvOS)
+        XCTAssertEqual(DeviceInfo.operatingSystem(for: .homePodMini), .tvOS)
+        XCTAssertEqual(DeviceInfo.operatingSystem(for: .airPortExpressGen2), .airPortOS)
+        XCTAssertEqual(DeviceInfo.operatingSystem(for: .unknown), .unknown)
+        XCTAssertEqual(DeviceInfo.fromProperties(["model": "AppleTV11,1", "OSName": "macOS"]).operatingSystem, .macOS)
     }
 
     func testFromPropertiesUsesCaseInsensitiveKeys() {

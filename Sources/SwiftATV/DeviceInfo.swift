@@ -102,8 +102,8 @@ extension DeviceInfo {
 
     /// Create DeviceInfo from mDNS TXT record properties.
     ///
-    /// Recognizes common AirPlay/MRP/device-info keys and Companion `rpMd`,
-    /// `rpVr`, and `rpMac` metadata. TXT key lookup is case-insensitive.
+    /// Recognizes common AirPlay/MRP/device-info keys and the Companion `rpMd`
+    /// model, as pyatv does. TXT key lookup is case-insensitive.
     public static func fromProperties(_ properties: [String: String]) -> DeviceInfo {
         var info = DeviceInfo()
 
@@ -128,8 +128,6 @@ extension DeviceInfo {
 
         if let osStr = property(properties, keys: ["osvers", "OSVersion"]) {
             info.version = osStr
-        } else if let companionVersion = property(properties, keys: ["rpVr"]), !companionVersion.isEmpty {
-            info.version = companionVersion
         }
 
         if let buildStr = property(properties, keys: ["srcvers", "SystemBuildVersion"]) {
@@ -139,12 +137,27 @@ extension DeviceInfo {
         if let osName = property(properties, keys: ["OSName", "os"]) {
             info.operatingSystem = lookupOS(name: osName)
         }
+        if info.operatingSystem == .unknown {
+            info.operatingSystem = operatingSystem(for: info.model)
+        }
 
-        if let mac = property(properties, keys: ["macAddress", "macaddress", "deviceid", "rpMac"]) {
+        if let mac = property(properties, keys: ["macAddress", "macaddress", "deviceid"]) {
             info.macAddress = mac
         }
 
         return info
+    }
+
+    /// The operating system a known model runs, as pyatv infers it; `.unknown` otherwise.
+    public static func operatingSystem(for model: DeviceModel) -> OperatingSystem {
+        switch model {
+        case .airPortExpress, .airPortExpressGen2:
+            return .airPortOS
+        case .homePod, .homePodMini, .homePod2, .gen2, .gen3, .gen4, .gen4K, .gen4K2, .gen4K3:
+            return .tvOS
+        case .unknown, .gen1, .music:
+            return .unknown
+        }
     }
 
     private static func property(_ properties: [String: String], keys: [String]) -> String? {

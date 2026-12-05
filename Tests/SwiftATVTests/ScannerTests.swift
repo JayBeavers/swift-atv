@@ -360,40 +360,35 @@
             )
         }
 
-        func testSleepProxyMarksDeepSleepAndUsesServiceNameIdentifier() throws {
-            let services = [
-                DiscoveredService(
-                    serviceType: .sleepProxy,
-                    name: "sleep-id Living Room",
-                    host: "192.168.1.10",
-                    port: 0,
-                    txtRecord: [:]
-                )
-            ]
+        func testSleepProxyAloneIsNotADeviceAndRaisesNoDiagnostic() {
+            let service = DiscoveredService(
+                serviceType: .sleepProxy,
+                name: "70-35-60-63.1 Living Room",
+                host: "192.168.1.10",
+                port: 0,
+                txtRecord: [:]
+            )
 
-            let config = try XCTUnwrap(ATVScanner.configurations(from: services).first)
+            let result = ATVScanner.scanResult(from: [service], diagnostics: [])
 
-            XCTAssertTrue(config.deepSleep)
-            XCTAssertEqual(config.name, "Living Room")
-            XCTAssertEqual(config.identifier, "sleep-id")
-            XCTAssertEqual(config.mainIdentifier, "sleep-id")
-            XCTAssertTrue(config.services.isEmpty)
+            XCTAssertTrue(result.devices.isEmpty)
+            XCTAssertTrue(result.diagnostics.isEmpty)
         }
 
-        func testSleepProxyMergesWithProtocolServiceByIdentifier() throws {
+        func testAdvertisingASleepProxyDoesNotMeanDeepSleep() throws {
             let services = [
                 DiscoveredService(
-                    serviceType: .mrp,
+                    serviceType: .companion,
                     name: "Living Room",
-                    host: "192.168.1.10",
-                    port: 49152,
-                    txtRecord: ["UniqueIdentifier": "sleep-id"]
+                    host: "192.168.6.115",
+                    port: 52369,
+                    txtRecord: ["rpMRtID": "LIVING", "rpMd": "AppleTV11,1"]
                 ),
                 DiscoveredService(
                     serviceType: .sleepProxy,
-                    name: "sleep-id Living Room",
-                    host: "fe80::1",
-                    port: 0,
+                    name: "70-35-60-63.1 Living Room",
+                    host: "192.168.6.115",
+                    port: 61234,
                     txtRecord: [:]
                 ),
             ]
@@ -401,25 +396,67 @@
             let config = try XCTUnwrap(ATVScanner.configurations(from: services).first)
 
             XCTAssertEqual(ATVScanner.configurations(from: services).count, 1)
-            XCTAssertTrue(config.deepSleep)
-            XCTAssertEqual(config.service(for: .mrp)?.identifier, "sleep-id")
+            XCTAssertFalse(config.deepSleep)
+            XCTAssertEqual(config.identifier, "LIVING")
+            XCTAssertEqual(config.allIdentifiers, ["LIVING"])
         }
 
-        func testSleepProxyWithoutIdentifierProducesDiagnostic() throws {
-            let service = DiscoveredService(
-                serviceType: .sleepProxy,
-                name: "LivingRoom",
-                host: "192.168.1.10",
-                port: 0,
-                txtRecord: [:]
-            )
+        func testSleepProxiesWithTheSameMetricsKeepDevicesApart() throws {
+            let services = [
+                DiscoveredService(
+                    serviceType: .sleepProxy,
+                    name: "70-35-60-63.1 Master Bedroom",
+                    host: "192.168.6.95",
+                    port: 61235,
+                    txtRecord: [:]
+                ),
+                DiscoveredService(
+                    serviceType: .sleepProxy,
+                    name: "70-35-60-63.1 Living Room",
+                    host: "192.168.6.115",
+                    port: 61234,
+                    txtRecord: [:]
+                ),
+                DiscoveredService(
+                    serviceType: .companion,
+                    name: "Living Room",
+                    host: "192.168.6.115",
+                    port: 52369,
+                    txtRecord: ["rpMRtID": "LIVING", "rpMd": "AppleTV11,1"]
+                ),
+                DiscoveredService(
+                    serviceType: .companion,
+                    name: "Master Bedroom",
+                    host: "192.168.6.95",
+                    port: 49153,
+                    txtRecord: ["rpMRtID": "BEDROOM", "rpMd": "AppleTV14,1"]
+                ),
+            ]
 
-            let result = ATVScanner.scanResult(from: [service], diagnostics: [])
-            let diagnostic = try XCTUnwrap(result.diagnostics.first)
+            let configs = ATVScanner.configurations(from: services).sorted { $0.name < $1.name }
 
-            XCTAssertEqual(result.diagnostics.count, 1)
-            XCTAssertEqual(diagnostic.serviceType, .sleepProxy)
-            XCTAssertEqual(diagnostic.kind, .missingIdentifier)
+            XCTAssertEqual(configs.map(\.name), ["Living Room", "Master Bedroom"])
+            XCTAssertEqual(configs.map { $0.service(for: .companion)?.port }, [52369, 49153])
+            XCTAssertEqual(configs.map(\.deviceInfo.model), [.gen4K2, .gen4K3])
+        }
+
+        func testDeepSleepWhenEveryProtocolServiceHasPortZero() throws {
+            func companion(port: Int) -> DiscoveredService {
+                DiscoveredService(
+                    serviceType: .companion, name: "Den", host: "192.168.1.20", port: port,
+                    txtRecord: ["rpMRtID": "DEN"])
+            }
+            func airPlay(port: Int) -> DiscoveredService {
+                DiscoveredService(
+                    serviceType: .airPlay, name: "Den", host: "192.168.1.20", port: port, txtRecord: ["deviceid": "DEN"]
+                )
+            }
+
+            XCTAssertTrue(
+                try XCTUnwrap(ATVScanner.configurations(from: [companion(port: 0), airPlay(port: 0)]).first).deepSleep)
+            XCTAssertFalse(
+                try XCTUnwrap(ATVScanner.configurations(from: [companion(port: 0), airPlay(port: 7000)]).first)
+                    .deepSleep)
         }
 
         func testExistingMRPAndAirPlayIdentifierBehaviorDoesNotRegress() throws {
@@ -490,7 +527,8 @@
             XCTAssertEqual(config.mainIdentifier, "AE83CCCA-18A3-46E0-A0FF-19734889F37B")
             XCTAssertEqual(config.service(for: .companion)?.pairingRequirement, .mandatory)
             XCTAssertEqual(config.deviceInfo.model, .gen4K2)
-            XCTAssertEqual(config.deviceInfo.version, "715.2")
+            XCTAssertEqual(config.deviceInfo.operatingSystem, .tvOS)
+            XCTAssertNil(config.deviceInfo.version)
         }
 
         func testBonjourResolverMergesMetadataTXTWithResolvedTXT() async throws {

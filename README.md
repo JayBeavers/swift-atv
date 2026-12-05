@@ -4,7 +4,7 @@ A Swift library for discovering, pairing with, and controlling Apple TV and AirP
 
 ## Features
 
-- **Device Discovery** -- Scan the local network for Apple TV, HomePod, and AirPlay devices using Bonjour/mDNS, including live TXT resolution, Companion-only identifiers, sleep-proxy deep-sleep discovery, and optional scan diagnostics
+- **Device Discovery** -- Scan the local network for Apple TV, HomePod, and AirPlay devices using Bonjour/mDNS, including live TXT resolution, Companion-only identifiers, port-0 deep-sleep detection, and optional scan diagnostics
 - **Wake from Deep Sleep** -- `ATVClient.wake(_:)` wakes a sleeping Apple TV through the Bonjour Sleep Proxy (mDNS queries and TCP knocks) with a Wake-on-LAN fallback, and waits until it accepts connections
 - **Presence Watching** -- `ATVClient.watch()` keeps Bonjour browsing running and streams debounced `appeared`, `updated` and `disappeared` events per device
 - **Pairing** -- Full HAP SRP-6a pair-setup (PIN entry) and pair-verify over Companion, direct MRP, and AirPlay 2 links, with protocol-agnostic pairing code direction metadata and pairing results
@@ -115,9 +115,8 @@ for device in devices {
 
 Use `ATVClient.scanWithDiagnostics` when a caller needs to distinguish a clean
 "no devices found" scan from non-fatal Bonjour browser, resolver, or empty-TXT
-failures. Filtered and unfiltered scans include sleep-proxy discovery so
-sleeping devices can still be marked with `deepSleep` when Bonjour provides a
-usable identifier:
+failures. As in pyatv, a device is marked `deepSleep` when every protocol
+service it advertises reports port 0:
 
 ```swift
 let result = try await ATVClient.scanWithDiagnostics(timeout: 5.0)
@@ -533,7 +532,7 @@ MRP varint framing, MRP protobuf message construction, MRP player-state
 metadata and active metadata refresh, MRP volume/command-result handling,
 MRP output-device mutation/state updates, MRP optional setup diagnostics and capability gating,
 Bonjour pairing flag parsing, Companion Bonjour identifiers, live TXT
-resolution, scan diagnostics, sleep-proxy deep-sleep discovery, identity
+resolution, scan diagnostics, port-0 deep-sleep detection, identity
 merging, deterministic first-usable connect, all-allowed multi-protocol
 connect, connect-result metadata, aggregate connection errors, credential
 selection including AirPlay tunnel ordering, facade routing from custom
