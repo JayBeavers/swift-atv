@@ -528,6 +528,84 @@
             XCTAssertEqual(Set(configs[0].services.map(\.protocol)), [.airPlay, .companion])
         }
 
+        func testConfigurationsMergeOnAnySharedAddressAcrossFamilies() {
+            let services = [
+                DiscoveredService(
+                    serviceType: .mrp,
+                    name: "Living Room",
+                    addresses: ["fe80::1%en0"],
+                    port: 49152,
+                    txtRecord: [:]
+                ),
+                DiscoveredService(
+                    serviceType: .airPlay,
+                    name: "Living Room",
+                    addresses: ["192.168.1.10"],
+                    port: 7000,
+                    txtRecord: [:]
+                ),
+                DiscoveredService(
+                    serviceType: .companion,
+                    name: "Living Room",
+                    addresses: ["192.168.1.10", "fe80::1%en0"],
+                    port: 49153,
+                    txtRecord: [:]
+                ),
+            ]
+
+            let devices = ATVScanner.mergedDevices(from: services)
+
+            XCTAssertEqual(devices.count, 1)
+            XCTAssertEqual(devices[0].addresses, ["192.168.1.10", "fe80::1%en0"])
+            XCTAssertEqual(
+                Set(devices[0].configuration.services.map(\.protocol)),
+                [.mrp, .airPlay, .companion]
+            )
+        }
+
+        func testConfigurationsKeepDevicesWithDisjointAddressesApart() {
+            let services = [
+                DiscoveredService(
+                    serviceType: .mrp,
+                    name: "Living Room",
+                    addresses: ["192.168.1.10", "fe80::1%en0"],
+                    port: 49152,
+                    txtRecord: [:]
+                ),
+                DiscoveredService(
+                    serviceType: .mrp,
+                    name: "Bedroom",
+                    addresses: ["192.168.1.11", "fe80::2%en0"],
+                    port: 49152,
+                    txtRecord: [:]
+                ),
+            ]
+
+            XCTAssertEqual(ATVScanner.configurations(from: services).count, 2)
+        }
+
+        func testOrderedAddressesPutsIPv4FirstAndDeduplicates() {
+            XCTAssertEqual(
+                ATVScanner.orderedAddresses(["fe80::1%en0", "192.168.1.10", "fe80::1%en0", ""]),
+                ["192.168.1.10", "fe80::1%en0"]
+            )
+        }
+
+        func testBonjourResolverCarriesEveryAddress() async throws {
+            let output = await resolveBonjourEndpoint(
+                result: .success(
+                    ATVScanner.ResolvedBonjourService(
+                        addresses: ["192.168.1.10", "fe80::1%en0"],
+                        port: 49153,
+                        txtRecord: ["rpMRtID": "id"]
+                    )
+                )
+            )
+
+            XCTAssertEqual(output.service?.addresses, ["192.168.1.10", "fe80::1%en0"])
+            XCTAssertEqual(output.service?.host, "192.168.1.10")
+        }
+
         private func resolveBonjourEndpoint(
             metadataTXTRecord: [String: String] = [:],
             result: Result<ATVScanner.ResolvedBonjourService, Error>

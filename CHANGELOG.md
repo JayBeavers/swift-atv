@@ -16,6 +16,10 @@ Pre-1.0: minor version bumps may contain breaking changes.
   configuration and one would drop out of the results. They also no longer
   appear in `AppleTVConfiguration.allIdentifiers`, so a settings vault can't
   match one device's record to another.
+- Scan keeps every address a Bonjour service resolves to, IPv4 first, and
+  merges services that share any address, as pyatv does. A device whose
+  services resolved to different address families (one IPv4, one IPv6
+  link-local) no longer splits into two configurations.
 - Scan resolves each Bonjour endpoint once per browse instead of starting a new
   resolve for every result on every browse change, and retries only after a
   failed resolve. When the scan ends with a resolve still running, it reports

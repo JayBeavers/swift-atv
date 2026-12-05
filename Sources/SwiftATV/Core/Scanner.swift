@@ -33,12 +33,45 @@
     }
 
     /// Discovered service result from a Bonjour browser.
-    internal struct DiscoveredService: Sendable {
+    internal struct DiscoveredService: Sendable, Hashable {
         let serviceType: BonjourServiceType
         let name: String
-        let host: String
+        /// Every resolved address, IPv4 first; services merge on any shared address.
+        let addresses: [String]
         let port: Int
         let txtRecord: [String: String]
+
+        var host: String { addresses.first ?? "" }
+
+        init(
+            serviceType: BonjourServiceType,
+            name: String,
+            addresses: [String],
+            port: Int,
+            txtRecord: [String: String]
+        ) {
+            self.serviceType = serviceType
+            self.name = name
+            self.addresses = addresses
+            self.port = port
+            self.txtRecord = txtRecord
+        }
+
+        init(
+            serviceType: BonjourServiceType,
+            name: String,
+            host: String,
+            port: Int,
+            txtRecord: [String: String]
+        ) {
+            self.init(serviceType: serviceType, name: name, addresses: [host], port: port, txtRecord: txtRecord)
+        }
+    }
+
+    /// A merged device plus every address its services resolved to.
+    internal struct MergedDevice: Sendable, Hashable {
+        var configuration: AppleTVConfiguration
+        var addresses: Set<String>
     }
 
     /// Diagnostic category for Bonjour scan issues.
@@ -205,13 +238,15 @@
         }
 
         internal static func configurations(from services: [DiscoveredService]) -> [AppleTVConfiguration] {
-            var configs: [AppleTVConfiguration] = []
+            mergedDevices(from: services).map(\.configuration)
+        }
 
+        internal static func mergedDevices(from services: [DiscoveredService]) -> [MergedDevice] {
+            var devices: [MergedDevice] = []
             for service in services {
-                merge(service, into: &configs)
+                merge(service, into: &devices)
             }
-
-            return configs
+            return devices
         }
 
         internal static func scanResult(
@@ -269,38 +304,41 @@
 
         private static func merge(
             _ service: DiscoveredService,
-            into configs: inout [AppleTVConfiguration]
+            into devices: inout [MergedDevice]
         ) {
             let identifiers = serviceIdentifiers(from: service)
-            let preferredIdentifier = preferredIdentifier(from: service)
-            let matchingIndices = configs.indices.filter { index in
-                let config = configs[index]
+            let addresses = Set(service.addresses.filter { !$0.isEmpty })
+            let matchingIndices = devices.indices.filter { index in
+                let device = devices[index]
                 let hasSharedIdentifier =
-                    !identifiers.isEmpty && !config.allIdentifiers.isDisjoint(with: identifiers)
-                return hasSharedIdentifier || config.address == service.host
+                    !identifiers.isEmpty && !device.configuration.allIdentifiers.isDisjoint(with: identifiers)
+                return hasSharedIdentifier || !device.addresses.isDisjoint(with: addresses)
             }
 
             let targetIndex: Int
             if let first = matchingIndices.first {
                 targetIndex = first
-                if matchingIndices.count > 1 {
-                    for duplicateIndex in matchingIndices.dropFirst().reversed() {
-                        let duplicate = configs.remove(at: duplicateIndex)
-                        merge(duplicate, into: &configs[targetIndex])
-                    }
+                for duplicateIndex in matchingIndices.dropFirst().reversed() {
+                    let duplicate = devices.remove(at: duplicateIndex)
+                    merge(duplicate.configuration, into: &devices[targetIndex].configuration)
+                    devices[targetIndex].addresses.formUnion(duplicate.addresses)
                 }
             } else {
-                configs.append(
-                    AppleTVConfiguration(
-                        address: service.host,
-                        name: displayName(from: service),
-                        identifier: preferredIdentifier
+                devices.append(
+                    MergedDevice(
+                        configuration: AppleTVConfiguration(
+                            address: service.host,
+                            name: displayName(from: service),
+                            identifier: preferredIdentifier(from: service)
+                        ),
+                        addresses: []
                     )
                 )
-                targetIndex = configs.index(before: configs.endIndex)
+                targetIndex = devices.index(before: devices.endIndex)
             }
 
-            apply(service, to: &configs[targetIndex], identifiers: identifiers)
+            devices[targetIndex].addresses.formUnion(addresses)
+            apply(service, to: &devices[targetIndex].configuration, identifiers: identifiers)
         }
 
         private static func merge(
@@ -431,6 +469,13 @@
             return Int(trimmed, radix: 16)
         }
 
+        /// Deduplicates addresses and puts IPv4 first, keeping resolver order otherwise.
+        internal static func orderedAddresses(_ addresses: [String]) -> [String] {
+            var seen = Set<String>()
+            let unique = addresses.filter { !$0.isEmpty && seen.insert($0).inserted }
+            return unique.filter { !$0.contains(":") } + unique.filter { $0.contains(":") }
+        }
+
         internal struct BrowseOutput: Sendable {
             var services: [DiscoveredService]
             var diagnostics: [ATVScanDiagnostic]
@@ -443,9 +488,19 @@
         }
 
         internal struct ResolvedBonjourService: Sendable {
-            let host: String
+            let addresses: [String]
             let port: Int
             let txtRecord: [String: String]
+
+            init(addresses: [String], port: Int, txtRecord: [String: String]) {
+                self.addresses = addresses
+                self.port = port
+                self.txtRecord = txtRecord
+            }
+
+            init(host: String, port: Int, txtRecord: [String: String]) {
+                self.init(addresses: [host], port: port, txtRecord: txtRecord)
+            }
         }
 
         internal struct BonjourResolutionOutput: Sendable {
@@ -789,7 +844,7 @@
                     let service = DiscoveredService(
                         serviceType: serviceType,
                         name: endpoint.name,
-                        host: resolved.host,
+                        addresses: resolved.addresses,
                         port: resolved.port,
                         txtRecord: txtRecord
                     )
@@ -970,9 +1025,12 @@
             }
 
             func netServiceDidResolveAddress(_ sender: NetService) {
-                let host = Self.host(from: sender.addresses) ?? sender.hostName ?? endpoint.name
+                var addresses = Self.hosts(from: sender.addresses)
+                if addresses.isEmpty {
+                    addresses = [Self.trimTrailingDot(sender.hostName ?? endpoint.name)]
+                }
                 let resolved = ResolvedBonjourService(
-                    host: Self.trimTrailingDot(host),
+                    addresses: addresses,
                     port: sender.port,
                     txtRecord: Self.txtRecord(from: sender)
                 )
@@ -1027,14 +1085,8 @@
                 return record
             }
 
-            private static func host(from addresses: [Data]?) -> String? {
-                guard let addresses else { return nil }
-                for address in addresses {
-                    if let host = host(from: address) {
-                        return host
-                    }
-                }
-                return nil
+            private static func hosts(from addresses: [Data]?) -> [String] {
+                ATVScanner.orderedAddresses((addresses ?? []).compactMap(host(from:)))
             }
 
             private static func host(from address: Data) -> String? {
